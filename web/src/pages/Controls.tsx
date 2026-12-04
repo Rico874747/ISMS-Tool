@@ -1,0 +1,49 @@
+import { useState } from 'react';
+import { Button, Group, Paper, Progress, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { useNavigate } from 'react-router-dom';
+import { useApi } from '../api';
+import { useApp } from '../ctx';
+import { EntityModal } from '../components/fields';
+import { StatusBadge } from '../components/Badges';
+import { F } from '../defs';
+
+export function Controls() {
+  const { canWrite } = useApp();
+  const nav = useNavigate();
+  const { data } = useApi<any[]>('/api/controls');
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const rows = (data ?? []).filter((c) => !search || `${c.ref_code} ${c.name} ${c.requirement_codes ?? ''}`.toLowerCase().includes(search.toLowerCase()));
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <div><Title order={2}>Controls</Title><Text size="sm" c="dimmed">Eigene Controls, einmal definiert, pro Schutzobjekt umgesetzt und auf beliebige Normanforderungen gemappt.</Text></div>
+        {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Neues Control</Button>}
+      </Group>
+      <Group justify="flex-end"><TextInput placeholder="Suchen (auch Normcode, z.B. 5.15)" w={320} leftSection={<IconSearch size={14} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} /></Group>
+      <Paper withBorder>
+        <Table striped highlightOnHover>
+          <Table.Thead><Table.Tr><Table.Th>Nr.</Table.Th><Table.Th>Control</Table.Th><Table.Th>Typ</Table.Th><Table.Th>Owner</Table.Th><Table.Th>Status</Table.Th><Table.Th>Anforderungen</Table.Th><Table.Th>Schutzobjekte</Table.Th><Table.Th>Risiken</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {rows.map((c) => (
+              <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/controls/${c.id}`)}>
+                <Table.Td><Text size="sm" ff="monospace">{c.ref_code}</Text></Table.Td>
+                <Table.Td><Text size="sm" fw={500}>{c.name}</Text></Table.Td>
+                <Table.Td><Text size="xs">{[c.control_type, c.nature].filter(Boolean).join(', ')}</Text></Table.Td>
+                <Table.Td><Text size="sm">{c.owner_name}</Text></Table.Td>
+                <Table.Td><StatusBadge status={c.implementation_status} /></Table.Td>
+                <Table.Td><Text size="xs" ff="monospace">{c.requirement_codes}</Text></Table.Td>
+                <Table.Td w={140}>{c.impl_count > 0 ? <><Progress value={c.avg_fulfillment ?? 0} size="sm" /><Text size="xs" c="dimmed">{c.impl_count} · Ø {c.avg_fulfillment} %</Text></> : <Text size="xs" c="dimmed">–</Text>}</Table.Td>
+                <Table.Td>{c.risk_count}</Table.Td>
+              </Table.Tr>
+            ))}
+            {!rows.length && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" size="sm">Keine Controls. Tipp: Katalog importieren und unter «Kataloge und SoA» Controls automatisch anlegen.</Text></Table.Td></Table.Tr>}
+          </Table.Tbody>
+        </Table>
+      </Paper>
+      <EntityModal entity="control" fields={F.control} opened={creating} onClose={() => setCreating(false)} title="Neues Control"
+        initial={{ implementation_status: 'geplant' }} onSaved={(row) => nav(`/controls/${row.id}`)} />
+    </Stack>
+  );
+}

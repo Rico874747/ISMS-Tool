@@ -1,0 +1,71 @@
+import type { ReactNode } from 'react';
+import { AppShell, Burger, Group, NavLink, Select, Text, Menu, Button, ScrollArea, Badge } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { IconDashboard, IconBox, IconAlertTriangle, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers } from '@tabler/icons-react';
+import { useApp } from '../ctx';
+import { post, run } from '../api';
+import { useRef } from '../components/fields';
+
+const NAV = [
+  { to: '/', label: 'Übersicht', icon: IconDashboard },
+  { to: '/schutzobjekte', label: 'Schutzobjekte', icon: IconBox },
+  { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
+  { to: '/controls', label: 'Controls', icon: IconShieldCheck },
+  { to: '/massnahmen', label: 'Massnahmen', icon: IconChecklist },
+  { to: '/kataloge', label: 'Kataloge und SoA', icon: IconBook },
+  { to: '/stammdaten', label: 'Stammdaten', icon: IconSettings },
+];
+
+export function Layout({ children }: { children: ReactNode }) {
+  const [opened, { toggle }] = useDisclosure();
+  const { me, le, setLe } = useApp();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const entities = useRef('legal_entity');
+  const tenant = me?.tenants.find((t) => t.id === me.tenantId);
+
+  const switchTenant = (id: string) => run(() => post('/api/auth/tenant', { tenantId: id }), () => { setLe(null); window.location.href = '/'; });
+  const logout = () => run(() => post('/api/auth/logout'), () => { window.location.href = '/login'; });
+
+  return (
+    <AppShell header={{ height: 56 }} navbar={{ width: 230, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+      <AppShell.Header>
+        <Group h="100%" px="md" justify="space-between">
+          <Group>
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
+            <Text fw={700} c="indigo">ISMS-Tool</Text>
+            <Badge variant="light" color="gray">Prototyp</Badge>
+          </Group>
+          <Group>
+            <Select size="xs" w={260} placeholder="Alle Gesellschaften (konsolidiert)" clearable
+              data={entities.map((e) => ({ value: e.id, label: e.name }))} value={le} onChange={setLe} />
+            {me && me.tenants.length > 1 && (
+              <Select size="xs" w={200} data={me.tenants.map((t) => ({ value: t.id, label: t.name }))} value={me.tenantId}
+                onChange={(v) => v && v !== me.tenantId && switchTenant(v)} allowDeselect={false} />
+            )}
+            {me && me.tenants.length <= 1 && <Text size="sm" c="dimmed">{tenant?.name}</Text>}
+            <Menu>
+              <Menu.Target><Button variant="subtle" size="xs" leftSection={<IconUser size={14} />}>{me?.user.display_name}</Button></Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>{me?.user.email} · {me?.role}</Menu.Label>
+                <Menu.Item leftSection={<IconUsers size={14} />} onClick={() => nav('/verwaltung')}>Benutzer und Mandanten</Menu.Item>
+                <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>Abmelden</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+        </Group>
+      </AppShell.Header>
+      <AppShell.Navbar p="xs">
+        <ScrollArea>
+          {NAV.map((n) => (
+            <NavLink key={n.to} label={n.label} leftSection={<n.icon size={18} />}
+              active={n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to)}
+              onClick={() => { nav(n.to); if (opened) toggle(); }} />
+          ))}
+        </ScrollArea>
+      </AppShell.Navbar>
+      <AppShell.Main bg="gray.0">{children}</AppShell.Main>
+    </AppShell>
+  );
+}

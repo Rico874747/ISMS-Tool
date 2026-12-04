@@ -1,0 +1,38 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useApp } from './ctx';
+import { Login } from './pages/Login';
+import { Layout } from './pages/Layout';
+import { Dashboard } from './pages/Dashboard';
+import { Assets } from './pages/Assets';
+import { AssetDetail } from './pages/AssetDetail';
+import { Risks } from './pages/Risks';
+import { RiskDetail } from './pages/RiskDetail';
+import { Controls } from './pages/Controls';
+import { ControlDetail } from './pages/ControlDetail';
+import { Catalogs } from './pages/Catalogs';
+import { Measures } from './pages/Measures';
+import { MasterData } from './pages/MasterData';
+import { Admin } from './pages/Admin';
+
+export function App() {
+  const { me } = useApp();
+  if (!me) return <Routes><Route path="*" element={<Login />} /></Routes>;
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/schutzobjekte" element={<Assets />} />
+        <Route path="/schutzobjekte/:id" element={<AssetDetail />} />
+        <Route path="/risiken" element={<Risks />} />
+        <Route path="/risiken/:id" element={<RiskDetail />} />
+        <Route path="/controls" element={<Controls />} />
+        <Route path="/controls/:id" element={<ControlDetail />} />
+        <Route path="/kataloge" element={<Catalogs />} />
+        <Route path="/massnahmen" element={<Measures />} />
+        <Route path="/stammdaten/:tab?" element={<MasterData />} />
+        <Route path="/verwaltung" element={<Admin />} />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </Layout>
+  );
+}

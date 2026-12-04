@@ -1,0 +1,142 @@
+# Anleitung: ISMS-Tool auf Windows oder Mac starten
+
+Diese Anleitung ist für Personen ohne Entwicklungserfahrung geschrieben. Sie brauchen etwa 20 Minuten, davon dauert das erste Starten allein 5 bis 10 Minuten.
+
+## Was wird installiert?
+
+| Software | Wozu | Kosten |
+|---|---|---|
+| **Docker Desktop** | Startet die Datenbank (PostgreSQL) und das ISMS-Tool in abgeschotteten «Containern». Sie müssen PostgreSQL nicht selbst installieren. | Gratis für Privatpersonen und Firmen unter 250 Mitarbeitenden und unter 10 Mio. USD Umsatz, sonst lizenzpflichtig |
+| Alternative: **Podman Desktop** | Gleiche Aufgabe, vollständig Open Source | Gratis |
+| Ein Browser | Bedienung des Tools (Edge, Chrome, Firefox, Safari) | Gratis |
+
+Optional: **pgAdmin** oder **DBeaver**, falls Sie direkt in die Datenbank schauen wollen (Verbindung siehe unten).
+
+---
+
+## Teil A: Windows
+
+### 1. Docker Desktop installieren (einmalig)
+
+1. Öffnen Sie https://www.docker.com/products/docker-desktop/ und klicken Sie auf **Download for Windows**.
+2. Führen Sie die heruntergeladene Datei aus. Lassen Sie die Option **«Use WSL 2»** angehakt.
+3. Starten Sie den Computer neu, wenn Sie dazu aufgefordert werden.
+4. Starten Sie **Docker Desktop** über das Startmenü. Akzeptieren Sie die Bedingungen. Ein Konto brauchen Sie nicht («Continue without signing in» bzw. «Skip»).
+5. Warten Sie, bis unten links **«Engine running»** (grün) steht.
+
+> Falls eine Meldung zu **WSL** erscheint: Öffnen Sie «Eingabeaufforderung» als Administrator, geben Sie `wsl --update` ein, drücken Sie Enter und starten Sie den Computer neu.
+
+### 2. Code herunterladen
+
+1. Öffnen Sie Ihr Repository auf GitHub: `https://github.com/<Ihr-Konto>/isms-tool`
+2. Klicken Sie auf den grünen Knopf **Code** und dann **Download ZIP**.
+3. Entpacken Sie die ZIP-Datei, z.B. nach `Dokumente\isms-tool`. (Rechtsklick › «Alle extrahieren»)
+
+### 3. Starten
+
+1. Öffnen Sie den entpackten Ordner.
+2. Doppelklicken Sie auf **`start-windows.bat`**.
+   - Falls Windows warnt («Der Computer wurde durch Windows geschützt»): **Weitere Informationen** › **Trotzdem ausführen**.
+3. Beim ersten Mal lädt und baut Docker alles (5 bis 10 Minuten). Danach öffnet sich der Browser mit http://localhost:3000.
+   Falls die Seite noch nicht lädt, warten Sie eine Minute und laden Sie neu (F5).
+
+**Beenden:** Doppelklick auf `stop-windows.bat`. Ihre Daten bleiben erhalten.
+
+---
+
+## Teil B: Mac
+
+### 1. Docker Desktop installieren (einmalig)
+
+1. Öffnen Sie https://www.docker.com/products/docker-desktop/ und wählen Sie **Download for Mac**:
+   - **Apple Silicon** (M1, M2, M3, M4 …) oder **Intel**. Sie sehen es unter  › «Über diesen Mac».
+2. Öffnen Sie die heruntergeladene `.dmg`-Datei und ziehen Sie Docker in den Ordner **Programme**.
+3. Starten Sie **Docker** aus dem Ordner Programme, bestätigen Sie die Sicherheitsabfrage und akzeptieren Sie die Bedingungen. Ein Konto brauchen Sie nicht.
+4. Warten Sie, bis das Wal-Symbol oben in der Menüleiste ruhig ist und Docker «running» meldet.
+
+### 2. Code herunterladen
+
+1. Öffnen Sie Ihr Repository auf GitHub, klicken Sie auf **Code** › **Download ZIP**.
+2. Die ZIP-Datei wird im Ordner «Downloads» automatisch entpackt. Verschieben Sie den Ordner z.B. in «Dokumente».
+
+### 3. Starten
+
+1. Öffnen Sie das Programm **Terminal** (Spotlight: ⌘ + Leertaste, «Terminal» eingeben).
+2. Tippen Sie `bash ` (mit Leerzeichen danach), ziehen Sie die Datei **`start-mac.command`** aus dem Finder ins Terminal-Fenster und drücken Sie Enter.
+3. Beim ersten Mal dauert es 5 bis 10 Minuten. Danach öffnet sich der Browser mit http://localhost:3000.
+
+Ab dem zweiten Mal genügt meist ein Doppelklick auf `start-mac.command` (beim ersten Doppelklick: Rechtsklick › **Öffnen**, um die Sicherheitswarnung zu bestätigen).
+
+**Beenden:** `stop-mac.command` auf dieselbe Art ausführen. Ihre Daten bleiben erhalten.
+
+---
+
+## Teil C: Erste Schritte im Tool
+
+1. **Anmelden** mit `admin@example.ch` und Passwort `admin`.
+2. Oben rechts auf Ihren Namen › **Benutzer und Mandanten** › **Passwort ändern**.
+3. Beim ersten Start sind **Beispieldaten** geladen (Muster Gruppe mit drei Gesellschaften, fünf Schutzobjekten, einem Ransomware-Risiko). Damit können Sie alles ausprobieren.
+4. Für Ihre echten Daten legen Sie unter **Benutzer und Mandanten** einen **neuen Mandanten** an und wechseln oben rechts dorthin. Ein neuer Mandant startet mit Standard-Stammdaten (Skalen, Risikomodell, Gefährdungen, Szenarien), ohne Beispieldaten.
+
+### ISO 27001 / 27002 importieren
+
+1. **Kataloge und SoA** › **Excel-Vorlage** herunterladen (liegt auch im Ordner `vorlagen`).
+2. Codes 5.1 bis 8.34 sind vorbereitet. Ergänzen Sie Titel, Control-Text, Zweck und Umsetzungshinweise aus Ihrer **lizenzierten** Normausgabe. Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten.
+3. **Katalog importieren** › Datei wählen › **Probelauf** › **Importieren**.
+4. Optional **Fehlende Controls anlegen**: erzeugt pro Anforderung ein eigenes Control, das Sie danach umbenennen, zusammenfassen und Schutzobjekten zuordnen.
+5. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie direkt in der Tabelle und exportieren sie als Excel.
+
+### Risikoprozess
+
+Risiken › **Neues Risiko** › Schritte 1 bis 7 in den Reitern: Szenario in Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie, Controls, Bewertung brutto/netto/Ziel, Akzeptanz des Restrisikos. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert.
+
+---
+
+## Teil D: KI-Vorschläge einschalten (optional)
+
+Ohne KI funktioniert alles manuell. Mit KI erhalten Sie in den Schritten 1, 3, 4 und 5 Vorschläge, die Sie einzeln übernehmen oder verwerfen.
+
+1. Erstellen Sie einen API-Schlüssel bei Anthropic: https://console.anthropic.com › **API Keys**. Die API wird nach Verbrauch abgerechnet und ist **nicht** im Claude-Abo enthalten.
+2. Öffnen Sie im Tool-Ordner die Datei **`.env`** (wird beim ersten Start angelegt):
+   - Windows: Rechtsklick › Öffnen mit › Editor.
+   - Mac: Im Finder ⌘ + Umschalt + Punkt drücken, damit versteckte Dateien sichtbar werden, dann mit TextEdit öffnen.
+3. Tragen Sie den Schlüssel ein: `ANTHROPIC_API_KEY=sk-ant-...` und speichern Sie.
+4. Tool stoppen und wieder starten.
+
+Statt Claude kann auch ein lokales Modell genutzt werden (z.B. mit Ollama), damit keine Daten das Haus verlassen. Die Einstellungen dazu stehen kommentiert in `.env`.
+
+---
+
+## Teil E: Daten, Sicherung, Probleme
+
+**Wo sind die Daten?** In einem Docker-Speicher namens `isms-tool_isms-db`. Sie bleiben beim Stoppen und beim Aktualisieren erhalten.
+
+**Sicherung erstellen** (im Tool-Ordner, Eingabeaufforderung bzw. Terminal):
+```
+docker compose exec db pg_dump -U isms isms > sicherung.sql
+```
+
+**Alles löschen und neu beginnen** (Achtung, löscht alle Daten):
+```
+docker compose down -v
+```
+
+**Neue Version installieren:** Neue ZIP herunterladen, entpacken, Ihre Datei `.env` in den neuen Ordner kopieren, starten. Die Datenbank wird automatisch nachgeführt.
+
+**Direkt in die Datenbank schauen** (pgAdmin, DBeaver): Server `localhost`, Port `5433`, Datenbank `isms`, Benutzer `isms`, Passwort aus `.env` (Standard `isms-lokal`).
+
+| Problem | Lösung |
+|---|---|
+| «docker wurde nicht gefunden» | Docker Desktop installieren und starten, dann erneut versuchen |
+| «Cannot connect to the Docker daemon» | Docker Desktop ist nicht gestartet. Starten und warten, bis es «running» meldet |
+| «port is already allocated» | Ein anderes Programm nutzt Port 3000. In `.env` `APP_PORT=3010` setzen und im Browser http://localhost:3010 öffnen |
+| Browser zeigt «Seite nicht erreichbar» | 1 bis 2 Minuten warten, Seite neu laden. Status in Docker Desktop › Containers prüfen |
+| Passwort vergessen | Alles löschen (siehe oben) und neu starten, oder in `.env` vor dem allerersten Start ein eigenes Passwort setzen |
+
+### Podman statt Docker
+
+Podman Desktop installieren (https://podman-desktop.io), beim Einrichten die **Compose**-Erweiterung aktivieren und eine Podman-Maschine starten. Danach im Tool-Ordner:
+```
+podman compose up -d --build
+```
+und im Browser http://localhost:3000 öffnen.

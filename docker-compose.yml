@@ -1,0 +1,47 @@
+# ISMS-Tool: Datenbank und Anwendung
+# Start:  docker compose up -d --build     Stopp: docker compose down
+# Einstellungen in der Datei .env (Vorlage: .env.example)
+name: isms-tool
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: isms
+      POSTGRES_USER: isms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-isms-lokal}
+    volumes:
+      - isms-db:/var/lib/postgresql/data
+    ports:
+      # Nur lokal erreichbar, z.B. fuer pgAdmin oder DBeaver (Port 5433)
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isms -d isms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://isms:${POSTGRES_PASSWORD:-isms-lokal}@db:5432/isms
+      PORT: 3000
+      SESSION_SECRET: ${SESSION_SECRET:-bitte-in-env-aendern}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.ch}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DEMO_DATA: ${DEMO_DATA:-true}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+volumes:
+  isms-db:

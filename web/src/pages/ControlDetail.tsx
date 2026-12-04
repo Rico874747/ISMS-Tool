@@ -1,0 +1,95 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ActionIcon, Anchor, Button, Grid, Group, MultiSelect, NumberInput, Paper, Select, Stack, Table, Text, Title, Spoiler } from '@mantine/core';
+import { IconArrowLeft, IconEdit, IconTrash } from '@tabler/icons-react';
+import { useApi, put, post, del, run } from '../api';
+import { useApp } from '../ctx';
+import { EntityModal, useRef } from '../components/fields';
+import { StatusBadge } from '../components/Badges';
+import { F, CONTROL_STATUS } from '../defs';
+
+export function ControlDetail() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { canWrite } = useApp();
+  const { data, reload } = useApi<any>(`/api/controls/${id}/full`);
+  const reqs = useApi<any[]>('/api/requirements').data ?? [];
+  const assets = useApi<any[]>('/api/assets').data ?? [];
+  const groups = useRef('asset_group');
+  const [editing, setEditing] = useState(false);
+  const [newReq, setNewReq] = useState<string | null>(null);
+  const [rollout, setRollout] = useState<string[]>([]);
+  if (!data) return null;
+  const c = data.control;
+  const avg = data.implementations.length ? Math.round(data.implementations.reduce((s: number, i: any) => s + i.fulfillment_pct, 0) / data.implementations.length) : null;
+  const notYet = assets.filter((a) => !data.implementations.some((i: any) => i.asset_id === a.id));
+  const archive = () => window.confirm('Control archivieren?') && run(() => del(`/api/e/control/${id}`), () => nav('/controls'), 'Archiviert');
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Group>
+          <ActionIcon variant="subtle" onClick={() => nav('/controls')}><IconArrowLeft /></ActionIcon>
+          <div><Text size="sm" c="dimmed" ff="monospace">{c.ref_code} · {[c.control_type, c.nature].filter(Boolean).join(', ')}</Text><Title order={2}>{c.name}</Title></div>
+          <StatusBadge status={c.implementation_status} />
+        </Group>
+        {canWrite && <Group><Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Bearbeiten</Button><Button variant="subtle" color="red" onClick={archive}>Archivieren</Button></Group>}
+      </Group>
+      {c.description && <Text style={{ whiteSpace: 'pre-wrap' }}>{c.description}</Text>}
+      {c.acceptance_criteria && <Text size="sm"><b>Akzeptanzkriterien:</b> {c.acceptance_criteria}</Text>}
+      <Grid>
+        <Grid.Col span={{ base: 12, lg: 7 }}>
+          <Paper withBorder p="md">
+            <Group justify="space-between" mb="sm"><Title order={4}>Umsetzung je Schutzobjekt</Title>{avg !== null && <Text size="sm">Ø Erfüllungsgrad {avg} % auf {data.implementations.length} Objekt(en)</Text>}</Group>
+            <Table>
+              <Table.Thead><Table.Tr><Table.Th>Schutzobjekt</Table.Th><Table.Th>Status</Table.Th><Table.Th>Erfüllung %</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {data.implementations.map((i: any) => (
+                  <Table.Tr key={i.id}>
+                    <Table.Td><Anchor size="sm" onClick={() => nav(`/schutzobjekte/${i.asset_id}`)}>{i.asset_ref} {i.asset_name}</Anchor><Text size="xs" c="dimmed">{i.group_name}</Text></Table.Td>
+                    <Table.Td w={150}><Select size="xs" disabled={!canWrite} data={CONTROL_STATUS} value={i.status} onChange={(v) => run(() => put(`/api/e/control_implementation/${i.id}`, { status: v }), reload)} /></Table.Td>
+                    <Table.Td w={110}><NumberInput size="xs" min={0} max={100} step={10} disabled={!canWrite} defaultValue={i.fulfillment_pct} onBlur={(e) => run(() => put(`/api/e/control_implementation/${i.id}`, { fulfillment_pct: Number(e.currentTarget.value) || 0 }), reload)} /></Table.Td>
+                    <Table.Td w={40}>{canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/e/control_implementation/${i.id}`), reload)}><IconTrash size={14} /></ActionIcon>}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+            {canWrite && <Stack gap={4} mt="sm">
+              <Text size="sm" fw={600}>Auf mehrere Schutzobjekte ausrollen</Text>
+              <Group gap="xs">{groups.map((g) => <Button key={g.id} size="compact-xs" variant="light" onClick={() => setRollout(notYet.filter((a) => a.group_id === g.id).map((a) => a.id))}>alle {g.name}</Button>)}</Group>
+              <Group align="end">
+                <MultiSelect w={480} searchable clearable data={notYet.map((a) => ({ value: a.id, label: `${a.ref_code} ${a.name}` }))} value={rollout} onChange={setRollout} placeholder="Schutzobjekte wählen" />
+                <Button disabled={!rollout.length} onClick={() => run(() => post(`/api/controls/${id}/rollout`, { asset_ids: rollout }), () => { setRollout([]); reload(); }, 'Zugeordnet')}>Zuordnen ({rollout.length})</Button>
+              </Group>
+            </Stack>}
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 5 }}>
+          <Paper withBorder p="md">
+            <Title order={4} mb="sm">Erfüllt Anforderungen</Title>
+            {data.requirements.map((r: any) => (
+              <Paper key={r.id} withBorder p="xs" mb="xs">
+                <Group justify="space-between" wrap="nowrap">
+                  <Text size="sm"><b>{r.code}</b> {r.title} <Text span size="xs" c="dimmed">({r.framework_name}, {r.coverage})</Text></Text>
+                  {canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/e/control_requirement/${r.id}`), reload)}><IconTrash size={14} /></ActionIcon>}
+                </Group>
+                {(r.text || r.guidance) && <Spoiler maxHeight={0} showLabel="Normtext anzeigen" hideLabel="ausblenden">
+                  {r.text && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Control:</b> {r.text}</Text>}
+                  {r.purpose && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Zweck:</b> {r.purpose}</Text>}
+                  {r.guidance && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Umsetzungshinweise:</b> {r.guidance}</Text>}
+                </Spoiler>}
+              </Paper>
+            ))}
+            {canWrite && <Group mt="sm">
+              <Select w={300} size="xs" searchable placeholder="Anforderung zuordnen" data={reqs.filter((q) => !data.requirements.some((r: any) => r.requirement_id === q.id)).map((q) => ({ value: q.id, label: `${q.code} ${q.title} (${q.framework_name})` }))} value={newReq} onChange={setNewReq} />
+              <Button size="xs" disabled={!newReq} onClick={() => run(() => post('/api/e/control_requirement', { control_id: id, requirement_id: newReq, coverage: 'voll' }), () => { setNewReq(null); reload(); })}>Zuordnen</Button>
+            </Group>}
+            <Title order={4} mt="md" mb="sm">Steuert Risiken</Title>
+            {data.risks.map((r: any) => <Anchor key={r.id} size="sm" display="block" onClick={() => nav(`/risiken/${r.risk_id}`)}>{r.ref_code} {r.title}</Anchor>)}
+            {!data.risks.length && <Text size="sm" c="dimmed">Keine</Text>}
+          </Paper>
+        </Grid.Col>
+      </Grid>
+      <EntityModal entity="control" fields={F.control} opened={editing} initial={c} onClose={() => setEditing(false)} onSaved={reload} />
+    </Stack>
+  );
+}
