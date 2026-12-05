@@ -200,7 +200,7 @@ Im Dialog wählen Sie Umfang, Vertraulichkeit und (falls mehrere vorhanden) die 
 Unter **Stammdaten › Berichte** legen Sie fest, wie die Berichte eines Mandanten aussehen. Es kann mehrere Vorlagen geben (z.B. «Standard» und «Verwaltungsrat»); eine ist die Standardvorlage. Unter **Vorlage je Berichtsart** ordnen Sie einer Berichtsart eine andere Vorlage zu, im Druckdialog lässt sie sich zusätzlich wählen. Rechts zeigt eine Vorschau sofort, wie ein Bericht mit den aktuellen Einstellungen aussieht.
 
 - **Seite & Deckblatt**: Papierformat, Ränder, optionales Deckblatt (Logo, Titel, Kopfdaten, Version, Verteiler), Wasserzeichen «Entwurf» für nicht genehmigte BIA und SoA.
-- **Kopfzeile**: ein/aus, Logo links und rechts (PNG/JPG/SVG, z.B. Kunde und Beratungsfirma), Text in der Mitte, Linie.
+- **Kopfzeile**: ein/aus, Logo links und rechts (PNG/JPG/SVG, z.B. Kunde und Beratungsfirma) mit Grösse per Schieberegler (Seitenverhältnis bleibt erhalten), Text in der Mitte, Linie. Die Logogrösse auf dem Deckblatt stellen Sie unter «Seite & Deckblatt» ein.
 - **Fusszeile**: ein/aus, was links, in der Mitte und rechts steht (Text, Datum, Vertraulichkeit, Seitenzahl …) und der dezente **Produktvermerk LUEG** (Logo und Slogan, nur Logo, nur Slogan oder aus; standardmässig ein). Das LUEG-Logo erscheint sonst nirgends im Bericht.
 - **Gestaltung**: Haupt- und Akzentfarbe, Schriftgrösse, Tabellenstil, Herausgeber. Eine **Kundenschrift** (TTF/OTF) kann hochgeladen werden; dabei bestätigen Sie, dass der Kunde die Schrift lizenziert hat.
 - **Inhalte**: Abschnitte je Berichtsart ein- und ausblenden (z.B. Unterschriften, Heatmap, Notfallablauf).

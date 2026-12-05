@@ -135,7 +135,13 @@ export function document(b: Branding, meta: ReportMeta, body: Content[]): Conten
     table: { widths: [100, '*'], body: fs.map(([k, v]) => [{ text: k, style: 'label' }, { text: v }]) },
     layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 0 },
   });
-  const headerH = L.header.enabled ? 52 : 0;
+  // Logos: Hoehe nach Vorlage, Breite hoechstens ein Drittel der Kopfzeile, Seitenverhaeltnis bleibt (fit)
+  const usable = pageW - 2 * side;
+  const lh = asset(L.header.logo_left_id) ? L.header.logo_left_height : 0;
+  const rh = asset(L.header.logo_right_id) ? L.header.logo_right_height : 0;
+  const headerH = L.header.enabled ? Math.max(52, Math.max(lh, rh) + 14) : 0;
+  const hFit = (h: number): [number, number] => [Math.min(usable / 3 - 6, h * 6), h];
+  const cFit: [number, number] = [Math.min(usable / 2 - 10, L.cover.logo_height * 5), L.cover.logo_height];
   const footerH = L.footer.enabled ? (L.footer.product_note !== 'none' ? 46 : 36) : 0;
 
   const headerText = (): Content[] => {
@@ -172,8 +178,8 @@ export function document(b: Branding, meta: ReportMeta, body: Content[]): Conten
 
   const coverPage: Content[] = cover ? [
     { columns: [
-      L.cover.logo === 'left' || L.cover.logo === 'both' ? logo(asset(L.header.logo_left_id), 'left', [200, 70]) : { text: '' },
-      L.cover.logo === 'right' || L.cover.logo === 'both' ? logo(asset(L.header.logo_right_id), 'right', [200, 70]) : { text: '' },
+      L.cover.logo === 'left' || L.cover.logo === 'both' ? logo(asset(L.header.logo_left_id), 'left', cFit) : { text: '' },
+      L.cover.logo === 'right' || L.cover.logo === 'both' ? logo(asset(L.header.logo_right_id), 'right', cFit) : { text: '' },
     ], margin: [0, 20, 0, 0] },
     { canvas: [{ type: 'rect', x: 0, y: 0, w: 60, h: 4, color: A }], margin: [0, 150, 0, 14] },
     { text: meta.title, fontSize: 28, bold: true, color: P },
@@ -211,7 +217,8 @@ export function document(b: Branding, meta: ReportMeta, body: Content[]): Conten
     header: (page: number) => (!L.header.enabled || (cover && page === 1) || (!L.header.first_page && page === (cover ? 2 : 1)) ? null : {
       margin: [side, gap - 12, side, 0],
       stack: [
-        { columns: [logo(asset(L.header.logo_left_id), 'left'), { width: '*', stack: headerText(), alignment: 'center', margin: [0, 6, 0, 0] }, logo(asset(L.header.logo_right_id), 'right')] },
+        { columns: [{ width: '*', ...logo(asset(L.header.logo_left_id), 'left', hFit(L.header.logo_left_height)) }, { width: '*', stack: headerText(), alignment: 'center', margin: [0, 6, 0, 0] },
+          { width: '*', ...logo(asset(L.header.logo_right_id), 'right', hFit(L.header.logo_right_height)) }] },
         ...(L.header.line ? [{ canvas: [{ type: 'line', x1: 0, y1: 6, x2: pageW - 2 * side, y2: 6, lineWidth: 1.5, lineColor: A }] }] : []),
       ],
     }),

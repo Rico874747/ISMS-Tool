@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionIcon, Badge, Button, Checkbox, ColorInput, FileButton, Grid, Group, Image, Loader, Modal, NavLink, NumberInput, Paper, ScrollArea, SegmentedControl,
+  ActionIcon, Badge, Button, Checkbox, ColorInput, FileButton, Grid, Group, Image, Loader, Modal, NavLink, NumberInput, Paper, ScrollArea, SegmentedControl, Slider,
   Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
 import { IconCopy, IconFileTypography, IconPhotoUp, IconPlus, IconRefresh, IconStar, IconStarFilled, IconTrash } from '@tabler/icons-react';
@@ -35,8 +35,9 @@ const withFiles = (form: any, saved: any) => ({
   style: { ...form.style, font_regular_id: saved.style.font_regular_id, font_bold_id: saved.style.font_bold_id, font: saved.style.font_regular_id ? form.style.font : 'default' },
 });
 
-function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved }: {
+function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved, height, onHeight }: {
   layoutId: string; slot: Slot; title: string; hint?: string; meta: any; canWrite: boolean; onSaved: (settings: any) => void;
+  height?: number; onHeight?: (v: number) => void;
 }) {
   const font = slot.startsWith('font');
   const [pending, setPending] = useState<File | null>(null);
@@ -54,8 +55,8 @@ function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved }: {
   };
   return (
     <Paper withBorder p="sm">
-      <Group justify="space-between" mb="xs" wrap="nowrap">
-        <div><Text fw={600} size="sm">{title}</Text>{hint && <Text size="xs" c="dimmed">{hint}</Text>}</div>
+      <Group justify="space-between" mb={hint ? 0 : 'xs'} wrap="nowrap">
+        <Text fw={600} size="sm" style={{ whiteSpace: 'nowrap' }}>{title}</Text>
         {canWrite && (
           <Group gap={4} wrap="nowrap">
             <FileButton onChange={pick} accept={font ? '.ttf,.otf,font/ttf,font/otf' : 'image/png,image/jpeg,image/svg+xml'}>
@@ -66,10 +67,15 @@ function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved }: {
           </Group>
         )}
       </Group>
+      {hint && <Text size="xs" c="dimmed" mb="xs">{hint}</Text>}
       {!font && (
-        <Paper bg="gray.0" h={70} p="xs" style={{ display: 'flex', alignItems: 'center', justifyContent: slot === 'logo_left' ? 'flex-start' : 'flex-end' }}>
-          {meta ? <Image src={`/api/report-layouts/${layoutId}/files/${slot}?v=${meta.id}`} mah={50} maw={200} fit="contain" alt={title} /> : <Text size="sm" c="dimmed">kein Logo</Text>}
+        <Paper bg="gray.0" h={96} p="xs" style={{ display: 'flex', alignItems: 'center', justifyContent: slot === 'logo_left' ? 'flex-start' : 'flex-end' }}>
+          {meta ? <Image src={`/api/report-layouts/${layoutId}/files/${slot}?v=${meta.id}`} h={Math.round((height ?? 38) * 1.0)} w="auto" maw="100%" fit="contain" alt={title} />
+            : <Text size="sm" c="dimmed">kein Logo</Text>}
         </Paper>
+      )}
+      {!font && meta && onHeight && (
+        <LogoSize label="Höhe" value={height ?? 38} min={16} max={80} disabled={!canWrite} onChange={onHeight} />
       )}
       {meta ? <Text size="xs" c="dimmed" mt={4}>{meta.filename} · {Math.max(1, Math.round(meta.size / 1024))} KB
         {font && meta.license_confirmed_at ? ` · Lizenz bestätigt ${formatDate(meta.license_confirmed_at)}${meta.license_confirmed_by ? `, ${meta.license_confirmed_by}` : ''}` : ''}</Text>
@@ -86,6 +92,20 @@ function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved }: {
         </Stack>
       </Modal>
     </Paper>
+  );
+}
+
+/** Schieberegler fuer die Logogroesse (Hoehe in Punkt; Breite folgt dem Seitenverhaeltnis) */
+function LogoSize({ label, value, min, max, disabled, onChange }: { label: string; value: number; min: number; max: number; disabled?: boolean; onChange: (v: number) => void }) {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <Text size="xs" fw={500}>{label}: {value} pt (≈ {Math.round(value * 0.3528)} mm)</Text>
+      <Group gap="xs" wrap="nowrap" mt={4}>
+        <Text size="xs" c="dimmed">klein</Text>
+        <Slider style={{ flex: 1 }} thumbLabel={label} min={min} max={max} step={1} value={value} disabled={disabled} onChange={onChange} label={(v) => `${v} pt`} />
+        <Text size="xs" c="dimmed">gross</Text>
+      </Group>
+    </div>
   );
 }
 
@@ -179,6 +199,8 @@ function LayoutEditor({ layout, assets, meta, canWrite, onSaved }: { layout: any
                     <Stack gap="xs" mt="sm">
                       <Select label="Logo auf dem Deckblatt" allowDeselect={false} value={form.cover.logo} disabled={ro} onChange={(v) => set('cover.logo', v)}
                         data={[{ value: 'left', label: 'Logo links' }, { value: 'right', label: 'Logo rechts' }, { value: 'both', label: 'beide Logos' }, { value: 'none', label: 'kein Logo' }]} />
+                      {form.cover.logo !== 'none' && <LogoSize label="Logohöhe auf dem Deckblatt" value={form.cover.logo_height} min={30} max={140} disabled={ro}
+                        onChange={(v) => set('cover.logo_height', v)} />}
                       <Switch label="Kopfdaten auf dem Deckblatt" checked={form.cover.show_facts} disabled={ro} onChange={(e) => set('cover.show_facts', e.currentTarget.checked)} />
                       <TextInput label="Versionsangabe" placeholder="z.B. 1.0" value={form.cover.version_label ?? ''} disabled={ro} onChange={(e) => set('cover.version_label', e.currentTarget.value)} />
                       <Textarea label="Verteiler" autosize minRows={2} value={form.cover.distribution ?? ''} disabled={ro} onChange={(e) => set('cover.distribution', e.currentTarget.value)} />
@@ -196,10 +218,12 @@ function LayoutEditor({ layout, assets, meta, canWrite, onSaved }: { layout: any
               <Stack gap="sm">
                 <Switch label="Kopfzeile anzeigen" checked={form.header.enabled} disabled={ro} onChange={(e) => set('header.enabled', e.currentTarget.checked)} />
                 <SimpleGrid cols={2}>
-                  <FileSlot {...slotProps} slot="logo_left" title="Logo links" hint="z.B. Logo des Kunden" meta={file('logo_left')} />
-                  <FileSlot {...slotProps} slot="logo_right" title="Logo rechts" hint="z.B. Logo der Beratungsfirma" meta={file('logo_right')} />
+                  <FileSlot {...slotProps} slot="logo_left" title="Logo links" hint="z.B. Logo des Kunden" meta={file('logo_left')}
+                    height={form.header.logo_left_height} onHeight={(v) => set('header.logo_left_height', v)} />
+                  <FileSlot {...slotProps} slot="logo_right" title="Logo rechts" hint="z.B. Logo der Beratungsfirma" meta={file('logo_right')}
+                    height={form.header.logo_right_height} onHeight={(v) => set('header.logo_right_height', v)} />
                 </SimpleGrid>
-                <Text size="xs" c="dimmed">PNG, JPG oder SVG, höchstens 2 MB. Die Logos erscheinen auch auf dem Deckblatt. Ein leeres Feld bleibt leer.</Text>
+                <Text size="xs" c="dimmed">PNG, JPG oder SVG, höchstens 2 MB. Die Grösse stellen Sie mit dem Schieberegler ein; das Seitenverhältnis bleibt erhalten, sehr breite Logos werden auf einen Drittel der Seitenbreite begrenzt. Die Logos erscheinen auch auf dem Deckblatt.</Text>
                 {form.header.enabled && (
                   <>
                     <Select label="Text in der Mitte" data={HEADER_TEXT} value={form.header.text} allowDeselect={false} disabled={ro} onChange={(v) => set('header.text', v)} />
