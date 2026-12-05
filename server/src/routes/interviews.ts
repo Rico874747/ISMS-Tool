@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { nextRef, type Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { controlForRequirement } from './controls-catalog.js';
+import { maturityRoutes } from './maturity.js';
+import { maturityToPct } from '../maturity/evaluate.js';
 
 /**
  * Interviews fuer die Gap-Analyse (Doc-Abschnitt «Interviews fuer die Gap-Analyse»):
@@ -117,7 +119,7 @@ async function describeSources(db: Db, b: { requirement_ids?: string[]; control_
 /** Punkte einer Checkliste mit Normnummer und Antwortstand (optional fuer ein Interview). */
 async function checklistItems(db: Db, checklistId: string, interviewId?: string) {
   return (await db.query(`SELECT i.*, q.code AS requirement_code, c.ref_code AS control_ref,
-      a.status AS answer_status, a.fulfillment_pct
+      a.status AS answer_status, a.fulfillment_pct, a.maturity, a.not_applicable, q.priority
     FROM checklist_item i LEFT JOIN requirement q ON q.id = i.requirement_id LEFT JOIN control c ON c.id = i.control_id
     LEFT JOIN interview_answer a ON a.checklist_item_id = i.id AND a.interview_id = $2
     WHERE i.checklist_id = $1 ORDER BY i.sort_order, i.id`, [checklistId, interviewId ?? null])).rows;
@@ -256,21 +258,31 @@ export async function interviewRoutes(app: FastifyInstance) {
   // Interview planen: Kopie der Vorlage als feste Liste
   app.post('/api/interviews', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
     const b = req.body as { title: string; template_checklist_id?: string | null; legal_entity_id: string; asset_id?: string | null; org_unit_id?: string | null;
-      interview_date?: string | null; interviewer_id?: string | null; participant_person_ids?: string[]; hazard_catalog_ids?: string[]; notes?: string };
+      interview_date?: string | null; interviewer_id?: string | null; participant_person_ids?: string[]; hazard_catalog_ids?: string[]; notes?: string;
+      scale?: 'fulfillment' | 'maturity' | null; framework_version_id?: string | null; maturity_target?: number | null };
+    if (b.maturity_target != null && !(b.maturity_target >= 0 && b.maturity_target <= 4)) return reply.code(400).send({ error: 'Soll-Wert zwischen 0 und 4' });
     if (!b.title?.trim() || !b.legal_entity_id) return reply.code(400).send({ error: 'Titel und Gesellschaft sind nötig' });
     return tx(req, async (db) => {
-      const cl = (await db.query(`INSERT INTO checklist (tenant_id, legal_entity_id, name, is_template, build_mode)
-        SELECT current_tenant(), $1, $2, false, coalesce((SELECT build_mode FROM checklist WHERE id = $3), 'manual') RETURNING id`, [b.legal_entity_id, b.title.trim(), b.template_checklist_id || null])).rows[0];
+      const tplScale = b.template_checklist_id ? (await db.query(`SELECT scale FROM checklist WHERE id = $1`, [b.template_checklist_id])).rows[0]?.scale : null;
+      const scale = b.scale === 'maturity' || b.scale === 'fulfillment' ? b.scale : tplScale ?? 'fulfillment';
+      const cl = (await db.query(`INSERT INTO checklist (tenant_id, legal_entity_id, name, is_template, build_mode, scale)
+        SELECT current_tenant(), $1, $2, false, coalesce((SELECT build_mode FROM checklist WHERE id = $3), 'manual'), $4 RETURNING id`, [b.legal_entity_id, b.title.trim(), b.template_checklist_id || null, scale])).rows[0];
       if (b.template_checklist_id) {
         await db.query(`INSERT INTO checklist_item (tenant_id, checklist_id, source_type, requirement_id, control_id, measure_id, title, question, guidance, group_label, sort_order)
           SELECT current_tenant(), $1, source_type, requirement_id, control_id, measure_id, title, question, guidance, group_label, sort_order FROM checklist_item WHERE checklist_id = $2`, [cl.id, b.template_checklist_id]);
+      } else if (b.framework_version_id) {
+        // alle Anforderungen eines Katalogs (z.B. die 108 Aktivitaeten des IKT-Minimalstandards)
+        await db.query(`INSERT INTO checklist_item (tenant_id, checklist_id, source_type, requirement_id, title, group_label, sort_order)
+          SELECT current_tenant(), $1, 'requirement', q.id, coalesce(t.title, q.code), p.code, row_number() OVER (ORDER BY q.sort_order, q.code)
+            FROM requirement q ${TEXT('q')} LEFT JOIN requirement p ON p.id = q.parent_id
+           WHERE q.framework_version_id = $2 AND q.level = 'control'`, [cl.id, b.framework_version_id]);
       }
       const catalogs = b.hazard_catalog_ids?.length ? b.hazard_catalog_ids : (await db.query(`SELECT id FROM hazard_catalog WHERE is_default`)).rows.map((r) => r.id);
       return (await db.query(`INSERT INTO interview (tenant_id, ref_code, title, checklist_id, template_checklist_id, legal_entity_id, asset_id, org_unit_id, interview_date,
-          interviewer_id, participant_person_ids, hazard_catalog_ids, notes)
-        VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+          interviewer_id, participant_person_ids, hazard_catalog_ids, notes, scale, maturity_target)
+        VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14, 2.6)) RETURNING *`,
         [await nextRef(db, req.session!.tenantId, 'INT'), b.title.trim(), cl.id, b.template_checklist_id || null, b.legal_entity_id, b.asset_id || null, b.org_unit_id || null,
-          b.interview_date || null, b.interviewer_id || req.session!.userId, b.participant_person_ids ?? [], catalogs, b.notes ?? null])).rows[0];
+          b.interview_date || null, b.interviewer_id || req.session!.userId, b.participant_person_ids ?? [], catalogs, b.notes ?? null, scale, b.maturity_target ?? null])).rows[0];
     });
   });
 
@@ -292,7 +304,7 @@ export async function interviewRoutes(app: FastifyInstance) {
       const iv = (await db.query(`SELECT * FROM interview WHERE id = $1`, [id])).rows[0];
       const item = (await db.query(`SELECT * FROM checklist_item WHERE id = $1 AND checklist_id = $2`, [itemId, iv?.checklist_id])).rows[0];
       if (!iv || !item) return reply.code(404).send({ error: 'Nicht gefunden' });
-      const requirement = item.requirement_id ? (await db.query(`SELECT q.id, q.code, t.title, t.text, t.summary, t.description, t.purpose, t.guidance, t.other_information,
+      const requirement = item.requirement_id ? (await db.query(`SELECT q.id, q.code, q.priority, t.title, t.text, t.summary, t.description, t.purpose, t.guidance, t.other_information,
           coalesce((SELECT json_object_agg(x.dimension, x.vals) FROM (SELECT dimension, json_agg(value ORDER BY value) AS vals FROM requirement_attribute WHERE requirement_id = q.id GROUP BY dimension) x), '{}') AS attributes
         FROM requirement q ${TEXT('q')} WHERE q.id = $1`, [item.requirement_id])).rows[0] : null;
       const answer = (await db.query(`SELECT * FROM interview_answer WHERE interview_id = $1 AND checklist_item_id = $2`, [id, itemId])).rows[0] ?? null;
@@ -323,34 +335,45 @@ export async function interviewRoutes(app: FastifyInstance) {
   app.put('/api/interviews/:id/items/:itemId', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
     const { id, itemId } = req.params as { id: string; itemId: string };
     const b = req.body as {
-      finding_text?: string | null; fulfillment_pct?: number | null; status?: string;
+      finding_text?: string | null; fulfillment_pct?: number | null; maturity?: number | null; not_applicable?: boolean; status?: string;
       measures?: { id?: string | null; description: string; responsible_person_id?: string | null; due_date?: string | null; priority?: string | number | null }[];
       risk_ids?: string[]; hazards?: { hazard_id?: string | null; free_text?: string | null; origin?: string }[];
     };
     if (b.fulfillment_pct != null && (b.fulfillment_pct < 0 || b.fulfillment_pct > 100 || b.fulfillment_pct % 10 !== 0)) return reply.code(400).send({ error: 'Erfüllungsgrad in 10-%-Schritten von 0 bis 100' });
+    if (b.maturity != null && (!Number.isInteger(b.maturity) || b.maturity < 0 || b.maturity > 4)) return reply.code(400).send({ error: 'Reifegrad 0 bis 4 oder n/a' });
+    if (b.not_applicable && b.maturity != null) return reply.code(400).send({ error: 'Entweder Reifegrad oder n/a' });
+    if (b.not_applicable && !b.finding_text?.trim()) return reply.code(400).send({ error: 'n/a braucht eine Begründung im Befund' });
     return tx(req, async (db) => saveAnswer(req, db, id, itemId, b));
   });
+
+  await maturityRoutes(app, saveAnswer);
 }
 
-async function saveAnswer(req: FastifyRequest, db: Db, interviewId: string, itemId: string, b: any) {
+export async function saveAnswer(req: FastifyRequest, db: Db, interviewId: string, itemId: string, b: any) {
   const T = req.session!.tenantId;
   const iv = (await db.query(`SELECT * FROM interview WHERE id = $1`, [interviewId])).rows[0];
   const item = (await db.query(`SELECT i.*, q.code FROM checklist_item i LEFT JOIN requirement q ON q.id = i.requirement_id WHERE i.id = $1 AND i.checklist_id = $2`, [itemId, iv?.checklist_id])).rows[0];
   if (!iv || !item) throw Object.assign(new Error('Nicht gefunden'), { statusCode: 404 });
   const measures = (b.measures ?? []).filter((m: any) => m.id || m.description?.trim());
   const riskIds: string[] = b.risk_ids ?? [];
-  const pct: number | null = b.fulfillment_pct ?? null;
+  // Reifegrad-Bewertung (Tier 0-4, n/a): fuer SoA und Erfuellungsmatrix als Tier x 25 % uebernehmen
+  const maturityScale = iv.scale === 'maturity';
+  const na = maturityScale && !!b.not_applicable;
+  const maturity: number | null = maturityScale && !na ? b.maturity ?? null : null;
+  const answerPct: number | null = maturityScale ? null : b.fulfillment_pct ?? null;
+  const pct: number | null = maturityScale ? (maturity == null ? null : maturityToPct(maturity)) : answerPct;
 
   // Control aufloesen; ein Katalogpunkt wird bei Bedarf 1:1 als Control angelegt
   let controlId: string | null = item.control_id;
   if (!controlId && item.requirement_id && (pct != null || riskIds.length || measures.length)) controlId = (await controlForRequirement(db, T, item.requirement_id)).id;
 
-  const status = b.status ?? (pct != null || b.finding_text?.trim() ? 'done' : 'open');
-  const answer = (await db.query(`INSERT INTO interview_answer (tenant_id, interview_id, checklist_item_id, control_id, finding_text, improvement_text, fulfillment_pct, status)
-    VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7)
+  const status = b.status ?? (pct != null || na || (!maturityScale && b.finding_text?.trim()) ? 'done' : 'open');
+  const answer = (await db.query(`INSERT INTO interview_answer (tenant_id, interview_id, checklist_item_id, control_id, finding_text, improvement_text, fulfillment_pct, maturity, not_applicable, status)
+    VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9)
     ON CONFLICT (interview_id, checklist_item_id) DO UPDATE SET control_id = coalesce(EXCLUDED.control_id, interview_answer.control_id), finding_text = EXCLUDED.finding_text,
-      improvement_text = EXCLUDED.improvement_text, fulfillment_pct = EXCLUDED.fulfillment_pct, status = EXCLUDED.status RETURNING *`,
-    [interviewId, itemId, controlId, b.finding_text ?? null, measures[0]?.description ?? null, pct, status])).rows[0];
+      improvement_text = EXCLUDED.improvement_text, fulfillment_pct = EXCLUDED.fulfillment_pct, maturity = EXCLUDED.maturity, not_applicable = EXCLUDED.not_applicable,
+      status = EXCLUDED.status RETURNING *`,
+    [interviewId, itemId, controlId, b.finding_text ?? null, measures[0]?.description ?? null, answerPct, maturity, na, status])).rows[0];
   controlId = answer.control_id;
 
   // Erfuellungsgrad je Gesellschaft (F-I2) und, falls das Interview ein Schutzobjekt betrifft, an dessen Umsetzung
