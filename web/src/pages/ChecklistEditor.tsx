@@ -133,27 +133,39 @@ function Sources({ sources, fws, fw, setFw, inList, canWrite, onAdd }: {
     { key: 'own', label: 'Eigene Controls', rows: (sources?.controls ?? []).map((c: any) => ({ k: c.id, code: c.ref_code, title: c.name })) },
     { key: 'msn', label: 'Offene Massnahmen', rows: (sources?.measures ?? []).map((m: any) => ({ k: m.id, code: m.ref_code, title: m.title })) },
   ].map((g) => ({ ...g, rows: g.rows.filter((r: any) => match(`${r.code} ${r.title}`)) })).filter((g) => g.rows.length);
+  // «Alle auswählen» umfasst nur die Katalog-Kapitel (sichtbare Treffer), nicht eigene Controls und Massnahmen
+  const catalogFree: string[] = groups.filter((g) => g.key !== 'own' && g.key !== 'msn').flatMap((g) => g.rows.filter((r: any) => !inList.has(r.k)).map((r: any) => r.k));
+  const catalogAll = catalogFree.length > 0 && catalogFree.every((k) => sel.has(k));
   return (
     <Paper withBorder p="md">
       <Group justify="space-between" mb="xs">
         <Title order={4}>Quellen</Title>
-        {canWrite && <Button size="xs" disabled={!sel.size} onClick={add} leftSection={<IconPlus size={14} />}>Hinzufügen ({sel.size})</Button>}
+        {canWrite && <Button size="xs" disabled={!sel.size} onClick={add} leftSection={<IconPlus size={14} />}>
+          {sel.size ? `${sel.size} ${sel.size === 1 ? 'Punkt' : 'Punkte'} übernehmen` : 'Punkte übernehmen'}</Button>}
       </Group>
       <Group grow mb="xs">
         <Select size="xs" placeholder="Katalog" data={fws.map((f) => ({ value: f.id, label: `${f.name} ${f.version}` }))} value={fw} onChange={setFw} />
         <TextInput size="xs" placeholder="Suchen" leftSection={<IconSearch size={14} />} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
       </Group>
+      {canWrite && catalogFree.length > 0 && (
+        <Checkbox mb="xs" ml={14} label={<Text size="sm" fw={500}>{q ? 'Alle Treffer im Katalog auswählen' : 'Alle auswählen'} ({catalogFree.length})</Text>}
+          checked={catalogAll} indeterminate={!catalogAll && catalogFree.some((k) => sel.has(k))} onChange={() => toggleAll(catalogFree, !catalogAll)} />
+      )}
       <ScrollArea.Autosize mah="65vh">
         <Accordion multiple variant="contained" chevronPosition="left">
           {groups.map((g) => {
             const free = g.rows.filter((r: any) => !inList.has(r.k)).map((r: any) => r.k);
             const all = free.length > 0 && free.every((k: string) => sel.has(k));
+            const some = free.some((k: string) => sel.has(k));
             return (
               <Accordion.Item key={g.key} value={g.key}>
-                <Accordion.Control><Group justify="space-between" wrap="nowrap" pr="xs"><Text size="sm" fw={500}>{g.label}</Text>
-                  <Text size="xs" c="dimmed">{g.rows.filter((r: any) => inList.has(r.k)).length}/{g.rows.length}</Text></Group></Accordion.Control>
+                <Group wrap="nowrap" gap={0}>
+                  {canWrite && <Checkbox size="xs" pl="sm" aria-label={`${g.label} auswählen`} disabled={!free.length} checked={free.length ? all : true}
+                    indeterminate={!all && some} onChange={() => toggleAll(free, !all)} />}
+                  <Accordion.Control style={{ flex: 1 }}><Group justify="space-between" wrap="nowrap" pr="xs"><Text size="sm" fw={500}>{g.label}</Text>
+                    <Text size="xs" c="dimmed">{some ? `${free.filter((k: string) => sel.has(k)).length} gewählt · ` : ''}{g.rows.filter((r: any) => inList.has(r.k)).length}/{g.rows.length}</Text></Group></Accordion.Control>
+                </Group>
                 <Accordion.Panel>
-                  {canWrite && free.length > 0 && <Checkbox size="xs" mb={6} label="alle auswählen" checked={all} onChange={() => toggleAll(free, !all)} />}
                   {g.rows.map((r: any) => row(r.k, r.code, r.title))}
                 </Accordion.Panel>
               </Accordion.Item>
