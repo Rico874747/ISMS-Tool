@@ -3,7 +3,8 @@ import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 import type { Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
-import { evaluate, NA_TEXT, TIERS, DEFAULT_TARGET, type MaturityItem } from '../maturity/evaluate.js';
+import { evaluate, consolidate, NA_TEXT, TIERS, DEFAULT_TARGET, type MaturityItem } from '../maturity/evaluate.js';
+import { nextRef } from '../db.js';
 
 type Save = (req: FastifyRequest, db: Db, interviewId: string, itemId: string, b: any) => Promise<unknown>;
 
@@ -73,7 +74,103 @@ async function keepAndSave(req: FastifyRequest, db: Db, saveAnswer: Save, id: st
   return saveAnswer(req, db, id, itemId, { ...b, measures: measures.map((m) => ({ ...m, due_date: m.due_date ? new Date(m.due_date).toISOString().slice(0, 10) : null })), risk_ids: riskIds });
 }
 
+/** Konsolidierung laden und berechnen */
+export async function consolidationResult(db: Db, id: string) {
+  const c = (await db.query(`SELECT c.*, le.name AS legal_entity_name FROM maturity_consolidation c JOIN legal_entity le ON le.id = c.legal_entity_id WHERE c.id = $1 AND c.archived_at IS NULL`, [id])).rows[0];
+  if (!c) return null;
+  const members = (await db.query(`SELECT m.interview_id, m.weight::float AS weight, iv.ref_code, iv.title, iv.area, iv.interview_date, iv.status
+      FROM maturity_consolidation_member m JOIN interview iv ON iv.id = m.interview_id WHERE m.consolidation_id = $1 ORDER BY m.sort_order, iv.ref_code`, [id])).rows;
+  const inputs = [];
+  for (const m of members) {
+    const r = await maturityResult(db, m.interview_id);
+    if (r) inputs.push({ id: m.interview_id, label: m.area || m.title, weight: Number(m.weight), result: r.result });
+  }
+  return { consolidation: c, members, result: consolidate(inputs) };
+}
+
 export async function maturityRoutes(app: FastifyInstance, saveAnswer: Save) {
+  // Als weiteren Bereich kopieren (z.B. OT aus IT): Katalogpunkte, Soll-Werte, Beteiligte, ohne Bewertungen
+  app.post('/api/interviews/:id/copy-area', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const b = req.body as { title?: string; area?: string };
+    const area = b.area?.trim();
+    if (!area) return reply.code(400).send({ error: 'Bereich fehlt' });
+    return tx(req, async (db) => {
+      const iv = (await db.query(`SELECT * FROM interview WHERE id = $1`, [id])).rows[0];
+      if (!iv) return reply.code(404).send({ error: 'Nicht gefunden' });
+      const title = b.title?.trim() || `${iv.title} – ${area}`;
+      const cl = (await db.query(`INSERT INTO checklist (tenant_id, legal_entity_id, name, is_template, build_mode, scale)
+        SELECT current_tenant(), legal_entity_id, $2, false, build_mode, scale FROM checklist WHERE id = $1 RETURNING id`, [iv.checklist_id, title])).rows[0];
+      await db.query(`INSERT INTO checklist_item (tenant_id, checklist_id, source_type, requirement_id, control_id, measure_id, title, question, guidance, group_label, sort_order)
+        SELECT current_tenant(), $1, source_type, requirement_id, control_id, measure_id, title, question, guidance, group_label, sort_order FROM checklist_item WHERE checklist_id = $2`, [cl.id, iv.checklist_id]);
+      return (await db.query(`INSERT INTO interview (tenant_id, ref_code, title, checklist_id, template_checklist_id, legal_entity_id, org_unit_id, interview_date, interviewer_id,
+          participant_person_ids, hazard_catalog_ids, notes, scale, maturity_target, maturity_targets, area)
+        VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12,$13,$14) RETURNING *`,
+        [await nextRef(db, req.session!.tenantId, 'INT'), title, cl.id, iv.template_checklist_id, iv.legal_entity_id, iv.org_unit_id, iv.interview_date, req.session!.userId,
+          iv.participant_person_ids, iv.hazard_catalog_ids, iv.scale, iv.maturity_target, JSON.stringify(iv.maturity_targets ?? {}), area])).rows[0];
+    });
+  });
+
+  // Konsolidierte Bewertung mehrerer Bereiche
+  app.get('/api/maturity-consolidations', { preHandler: requireAuth }, async (req) => {
+    const { le } = req.query as { le?: string };
+    return tx(req, async (db) => {
+      const rows = (await db.query(`SELECT c.id, c.ref_code, c.title, c.legal_entity_id, le.name AS legal_entity_name, c.updated_at
+        FROM maturity_consolidation c JOIN legal_entity le ON le.id = c.legal_entity_id WHERE c.archived_at IS NULL AND ($1::uuid IS NULL OR c.legal_entity_id = $1) ORDER BY c.ref_code DESC`, [le || null])).rows;
+      for (const r of rows) {
+        const d = await consolidationResult(db, r.id);
+        Object.assign(r, { areas: d?.result.areas.map((a) => a.label) ?? [], ist: d?.result.overall.ist ?? null, soll: d?.result.overall.soll ?? null, fulfilled: d?.result.overall.fulfilled ?? null, warnings: d?.result.warnings ?? 0 });
+      }
+      return rows;
+    });
+  });
+
+  const saveMembers = async (db: Db, id: string, members: { interview_id: string; weight?: number }[]) => {
+    await db.query(`DELETE FROM maturity_consolidation_member WHERE consolidation_id = $1`, [id]);
+    for (const [i, m] of members.entries()) {
+      await db.query(`INSERT INTO maturity_consolidation_member (consolidation_id, interview_id, tenant_id, weight, sort_order) VALUES ($1,$2,current_tenant(),$3,$4)`, [id, m.interview_id, m.weight && m.weight > 0 ? m.weight : 1, i]);
+    }
+  };
+  const checkMembers = (b: any) => {
+    if (!Array.isArray(b.members) || b.members.length < 2) return 'Mindestens zwei Bereichs-Assessments wählen';
+    if (b.members.some((m: any) => m.weight != null && !(m.weight > 0 && m.weight <= 100))) return 'Gewicht muss grösser als 0 sein';
+    return null;
+  };
+
+  app.post('/api/maturity-consolidations', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const b = req.body as { title: string; legal_entity_id: string; notes?: string; members: { interview_id: string; weight?: number }[] };
+    if (!b.title?.trim() || !b.legal_entity_id) return reply.code(400).send({ error: 'Titel und Gesellschaft sind nötig' });
+    const err = checkMembers(b);
+    if (err) return reply.code(400).send({ error: err });
+    return tx(req, async (db) => {
+      const c = (await db.query(`INSERT INTO maturity_consolidation (tenant_id, ref_code, title, legal_entity_id, notes) VALUES (current_tenant(),$1,$2,$3,$4) RETURNING id`,
+        [await nextRef(db, req.session!.tenantId, 'KON'), b.title.trim(), b.legal_entity_id, b.notes ?? null])).rows[0];
+      await saveMembers(db, c.id, b.members);
+      return consolidationResult(db, c.id);
+    });
+  });
+
+  app.get('/api/maturity-consolidations/:id', { preHandler: requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    return tx(req, async (db) => (await consolidationResult(db, id)) ?? reply.code(404).send({ error: 'Nicht gefunden' }));
+  });
+
+  app.put('/api/maturity-consolidations/:id', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const b = req.body as { title?: string; notes?: string | null; members?: { interview_id: string; weight?: number }[] };
+    if (b.members) { const err = checkMembers(b); if (err) return reply.code(400).send({ error: err }); }
+    return tx(req, async (db) => {
+      await db.query(`UPDATE maturity_consolidation SET title = coalesce($2, title), notes = coalesce($3, notes) WHERE id = $1`, [id, b.title?.trim() || null, b.notes ?? null]);
+      if (b.members) await saveMembers(db, id, b.members);
+      return (await consolidationResult(db, id)) ?? reply.code(404).send({ error: 'Nicht gefunden' });
+    });
+  });
+
+  app.delete('/api/maturity-consolidations/:id', { preHandler: [requireAuth, requireWrite] }, async (req) => {
+    const { id } = req.params as { id: string };
+    return tx(req, async (db) => { await db.query(`UPDATE maturity_consolidation SET archived_at = now() WHERE id = $1`, [id]); return { ok: true }; });
+  });
+
   app.get('/api/interviews/:id/maturity', { preHandler: requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
     return tx(req, async (db) => (await maturityResult(db, id)) ?? reply.code(404).send({ error: 'Nicht gefunden' }));

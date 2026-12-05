@@ -261,7 +261,7 @@ export async function interviewRoutes(app: FastifyInstance) {
   app.post('/api/interviews', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
     const b = req.body as { title: string; template_checklist_id?: string | null; legal_entity_id: string; asset_id?: string | null; org_unit_id?: string | null;
       interview_date?: string | null; interviewer_id?: string | null; participant_person_ids?: string[]; hazard_catalog_ids?: string[]; notes?: string;
-      scale?: 'fulfillment' | 'maturity' | null; framework_version_id?: string | null; maturity_target?: number | null };
+      scale?: 'fulfillment' | 'maturity' | null; framework_version_id?: string | null; maturity_target?: number | null; area?: string | null; area_asset_ids?: string[] };
     if (b.maturity_target != null && !(b.maturity_target >= 0 && b.maturity_target <= 4)) return reply.code(400).send({ error: 'Soll-Wert zwischen 0 und 4' });
     if (!b.title?.trim() || !b.legal_entity_id) return reply.code(400).send({ error: 'Titel und Gesellschaft sind nötig' });
     return tx(req, async (db) => {
@@ -281,10 +281,10 @@ export async function interviewRoutes(app: FastifyInstance) {
       }
       const catalogs = b.hazard_catalog_ids?.length ? b.hazard_catalog_ids : (await db.query(`SELECT id FROM hazard_catalog WHERE is_default`)).rows.map((r) => r.id);
       return (await db.query(`INSERT INTO interview (tenant_id, ref_code, title, checklist_id, template_checklist_id, legal_entity_id, asset_id, org_unit_id, interview_date,
-          interviewer_id, participant_person_ids, hazard_catalog_ids, notes, scale, maturity_target)
-        VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14, 2.6)) RETURNING *`,
+          interviewer_id, participant_person_ids, hazard_catalog_ids, notes, scale, maturity_target, area, area_asset_ids)
+        VALUES (current_tenant(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14, 2.6),$15,$16) RETURNING *`,
         [await nextRef(db, req.session!.tenantId, 'INT'), b.title.trim(), cl.id, b.template_checklist_id || null, b.legal_entity_id, b.asset_id || null, b.org_unit_id || null,
-          b.interview_date || null, b.interviewer_id || req.session!.userId, b.participant_person_ids ?? [], catalogs, b.notes ?? null, scale, b.maturity_target ?? null])).rows[0];
+          b.interview_date || null, b.interviewer_id || req.session!.userId, b.participant_person_ids ?? [], catalogs, b.notes ?? null, scale, b.maturity_target ?? null, b.area?.trim() || null, b.area_asset_ids ?? []])).rows[0];
     });
   });
 

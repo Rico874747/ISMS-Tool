@@ -173,6 +173,13 @@ Menü «Assessments» › «Neues Assessment»: Titel, Katalog (z.B. IKT-Minimal
 - Der Reifegrad fliesst als Tier × 25 % in SoA und Erfüllungsmatrix ein.
 - Die BWL-Priorisierung und die Referenzen je Aktivität stehen im OSCAL-Katalog `ikt-minimalstandard-2023_de.oscal.json`. Für bereits importierte IKT-Kataloge diese Datei erneut importieren.
 
+#### Bereiche (z.B. IT und OT) und Konsolidierung
+
+- Beim Anlegen eines Assessments optional den **Bereich** angeben (z.B. IT, OT). Mit «Als weiteren Bereich kopieren» entsteht ein zweites Assessment mit gleichem Katalog, Soll-Werten und Beteiligten, aber ohne Bewertungen. Jeder Bereich wird eigenständig bewertet, ausgewertet und gedruckt.
+- Assessments › Reiter «Konsolidierungen» › «Neue Konsolidierung»: mindestens zwei Bereichs-Assessments derselben Gesellschaft wählen, Gewichte optional (gleich = einfacher Mittelwert).
+- Berechnung: je Kategorie gewichteter Mittelwert der Bereiche, danach Funktion und Gesamt wie im Assessment-Tool. Erfüllt, wenn der konsolidierte Wert das Soll erreicht (Entscheid). Liegt ein Bereich unter Soll oder weichen die Bereiche um 1 Tier oder mehr ab, wird die Zeile markiert; im Bericht steht dann «Erfüllt nur im Mittel».
+- Bericht «Konsolidiertes Assessment»: Kennzahlen, Bereiche, je Funktion Vergleichstabelle und Netzdiagramm (Soll, je Bereich, konsolidiert), Liste der Abweichungen.
+
 ### Gefährdungsmatrix: Vorschläge für alle Kataloge
 
 «Best-Practice-Vorschlag laden» funktioniert für jeden Katalog und ohne KI. LUEG sucht je Anforderung in dieser Reihenfolge: ISO 27002 bzw. ISO 27001 Anhang A direkt, verknüpfte Anforderungen (z.B. NIS-2 ↔ ISO 27002, auch bereits bestätigte Gefährdungen), Referenzen im Text (z.B. «ISO/IEC 27001:2022 A.5.9» im IKT-Minimalstandard), zuletzt Stichwörter je elementarer Gefährdung. Vorschläge aus Stichwörtern erscheinen orange (◌). Die Herkunft steht im Tooltip der Zelle. Alles bleibt offen, bis es bestätigt wird.

@@ -1,29 +1,48 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ActionIcon, Alert, Badge, Box, Button, FileButton, Group, Modal, MultiSelect, NumberInput, Paper, Progress, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip,
+  ActionIcon, Alert, Autocomplete, Badge, Box, Button, FileButton, Group, Modal, MultiSelect, NumberInput, Paper, Progress, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
-import { IconFileSpreadsheet, IconPlus, IconListDetails, IconCheck, IconX } from '@tabler/icons-react';
+import { IconCopy, IconFileSpreadsheet, IconPlus, IconListDetails, IconCheck, IconX } from '@tabler/icons-react';
 import { api, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
 import { formatDate, useRef } from '../components/fields';
 import { O, label } from '../defs';
 import { PrintButton } from '../components/PrintButton';
 import { radarSvg } from '../components/radar';
+import { Consolidations } from './AssessmentConsolidation';
 
 const STATUS_COLOR: Record<string, string> = { planned: 'gray', in_progress: 'blue', in_review: 'orange', completed: 'green' };
 export const PRIO: Record<string, { label: string; color: string }> = { '1': { label: 'Hoch', color: 'red' }, '2': { label: 'Mittel', color: 'orange' }, '3': { label: 'Tief', color: 'gray' } };
-const fmt = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(2));
+export const fmt = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(2));
+export const AREAS = ['IT', 'OT', 'IT/OT gesamt'];
 
 /** Self-Assessments mit Reifegrad (z.B. IKT-Minimalstandard nach der Methode des Assessment-Tools BACS) */
 export function Assessments() {
+  const { tab } = useParams();
+  const nav = useNavigate();
+  return (
+    <Stack>
+      <Title order={2}>Assessments</Title>
+      <Tabs value={tab ?? 'liste'} onChange={(v) => nav(v === 'liste' ? '/assessments' : `/assessments/t/${v}`)} keepMounted={false}>
+        <Tabs.List>
+          <Tabs.Tab value="liste">Assessments</Tabs.Tab>
+          <Tabs.Tab value="konsolidierung">Konsolidierungen</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="liste" pt="md"><AssessmentList /></Tabs.Panel>
+        <Tabs.Panel value="konsolidierung" pt="md"><Consolidations /></Tabs.Panel>
+      </Tabs>
+    </Stack>
+  );
+}
+
+function AssessmentList() {
   const { canWrite, leQuery } = useApp();
   const nav = useNavigate();
   const { data } = useApi<any[]>(`/api/interviews${leQuery ? `${leQuery}&` : '?'}scale=maturity`);
   const [creating, setCreating] = useState(false);
   return (
-    <Stack>
-      <Title order={2}>Assessments</Title>
+    <>
       <Paper withBorder p="md">
         <Group justify="space-between" mb="sm">
           <Text size="sm" c="dimmed" maw={760}>Selbstbeurteilung mit Reifegrad (Tier 0–4 oder n/a mit Begründung), z.B. IKT-Minimalstandard. Auswertung je Kategorie, Funktion und gesamt mit Soll-Wert und Netzdiagrammen. Ein ausgefülltes Assessment-Tool (Excel) lässt sich übernehmen.</Text>
@@ -31,7 +50,7 @@ export function Assessments() {
         </Group>
         <Table striped highlightOnHover verticalSpacing={4}>
           <Table.Thead><Table.Tr>
-            <Table.Th>Nr.</Table.Th><Table.Th>Assessment</Table.Th><Table.Th>Gesellschaft</Table.Th><Table.Th>Datum</Table.Th>
+            <Table.Th>Nr.</Table.Th><Table.Th>Assessment</Table.Th><Table.Th>Bereich</Table.Th><Table.Th>Gesellschaft</Table.Th><Table.Th>Datum</Table.Th>
             <Table.Th>Status</Table.Th><Table.Th w={180}>Fortschritt</Table.Th><Table.Th>Ø Reifegrad</Table.Th>
           </Table.Tr></Table.Thead>
           <Table.Tbody>
@@ -39,6 +58,7 @@ export function Assessments() {
               <Table.Tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/assessments/${r.id}`)}>
                 <Table.Td><Text size="sm" ff="monospace">{r.ref_code}</Text></Table.Td>
                 <Table.Td>{r.title}</Table.Td>
+                <Table.Td>{r.area ? <Badge variant="outline">{r.area}</Badge> : ''}</Table.Td>
                 <Table.Td>{r.legal_entity_name}</Table.Td>
                 <Table.Td>{formatDate(r.interview_date)}</Table.Td>
                 <Table.Td><Badge variant="light" color={STATUS_COLOR[r.status]}>{label('interview_status', r.status)}</Badge></Table.Td>
@@ -46,12 +66,12 @@ export function Assessments() {
                 <Table.Td>{r.avg_maturity != null ? Number(r.avg_maturity).toFixed(2) : ''}</Table.Td>
               </Table.Tr>
             ))}
-            {!data?.length && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" size="sm">Noch keine Assessments</Text></Table.Td></Table.Tr>}
+            {!data?.length && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" size="sm">Noch keine Assessments</Text></Table.Td></Table.Tr>}
           </Table.Tbody>
         </Table>
       </Paper>
       <NewAssessment opened={creating} onClose={() => setCreating(false)} />
-    </Stack>
+    </>
   );
 }
 
@@ -76,6 +96,8 @@ function NewAssessment({ opened, onClose }: { opened: boolean; onClose: () => vo
     <Modal opened={opened} onClose={onClose} title="Neues Assessment" size="lg">
       <Stack gap="sm">
         <TextInput label="Titel" required placeholder="z.B. IKT-Minimalstandard 2026" value={v.title ?? ''} onChange={(e) => set('title', e.currentTarget.value)} />
+        <Autocomplete label="Bereich (optional)" description="z.B. IT oder OT; je Bereich ein eigenes Assessment, später konsolidierbar" data={AREAS}
+          value={v.area ?? ''} onChange={(x) => set('area', x)} />
         <Select label="Katalog" required description="Alle Anforderungen des Katalogs werden bewertet" data={fwOpts} value={fw} onChange={(x) => set('framework_version_id', x)} searchable />
         <Group grow>
           <Select label="Gesellschaft" required data={entities.map((e) => ({ value: e.id, label: e.name }))} value={leId} onChange={(x) => set('legal_entity_id', x)} allowDeselect={false} />
@@ -101,6 +123,7 @@ export function AssessmentDetail() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<any>(null);
   const [overwrite, setOverwrite] = useState(false);
+  const [copying, setCopying] = useState(false);
   const iv = full.data?.interview;
   if (!iv || !m.data) return null;
   const r = m.data.result;
@@ -117,7 +140,7 @@ export function AssessmentDetail() {
     <Stack gap="sm">
       <Group justify="space-between" align="start">
         <div>
-          <Title order={3}>{iv.ref_code} {iv.title}</Title>
+          <Group gap="xs"><Title order={3}>{iv.ref_code} {iv.title}</Title>{iv.area && <Badge size="lg" variant="outline">{iv.area}</Badge>}</Group>
           <Text size="sm" c="dimmed">{iv.legal_entity_name}{iv.interview_date ? ` · ${formatDate(iv.interview_date)}` : ''}{full.data.participants.length ? ` · mit ${full.data.participants.map((p: any) => p.name).join(', ')}` : ''}</Text>
         </div>
         <Group>
@@ -129,9 +152,11 @@ export function AssessmentDetail() {
               {(props) => <Tooltip label="Ausgefülltes Assessment-Tool IKT-Minimalstandard (Excel) übernehmen: Bewertung und Kommentar je Aktivität"><Button size="xs" variant="default" loading={importing} leftSection={<IconFileSpreadsheet size={14} />} {...props}>Excel übernehmen</Button></Tooltip>}
             </FileButton>
           </Group>}
+          {canWrite && <Button size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={() => setCopying(true)}>Als weiteren Bereich kopieren</Button>}
           <PrintButton type="maturity" size="xs" params={() => ({ id })} />
         </Group>
       </Group>
+      {copying && <CopyArea iv={iv} onClose={() => setCopying(false)} />}
 
       {importResult && (
         <Alert color={importResult.imported ? 'teal' : 'orange'} withCloseButton onClose={() => setImportResult(null)} title={`${importResult.imported} von ${importResult.found} Aktivitäten übernommen`}>
@@ -316,5 +341,28 @@ function Results({ id, data, canWrite, onSaved }: { id: string; data: any; canWr
         </Paper>
       ))}
     </Stack>
+  );
+}
+
+function CopyArea({ iv, onClose }: { iv: any; onClose: () => void }) {
+  const nav = useNavigate();
+  const [area, setArea] = useState(iv.area === 'IT' ? 'OT' : iv.area === 'OT' ? 'IT' : '');
+  const [title, setTitle] = useState('');
+  const base = iv.title.replace(/\s+[–-]\s+(IT|OT)$/i, '');
+  const save = () => run(async () => {
+    if (!iv.area) await put(`/api/e/interview/${iv.id}`, { area: area === 'OT' ? 'IT' : 'OT' });
+    const n = await post(`/api/interviews/${iv.id}/copy-area`, { area, title: title.trim() || `${base} – ${area}` });
+    onClose(); nav(`/assessments/${n.id}`);
+  });
+  return (
+    <Modal opened onClose={onClose} title="Als weiteren Bereich kopieren">
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">Übernimmt Katalog, Soll-Werte, Gesellschaft und Beteiligte, aber keine Bewertungen. Jeder Bereich wird eigenständig bewertet und ausgewertet; unter «Konsolidierungen» lassen sich die Bereiche zusammenführen.</Text>
+        {!iv.area && <Alert color="blue">Dieses Assessment hat noch keinen Bereich. Es erhält automatisch «{area === 'OT' ? 'IT' : 'OT'}».</Alert>}
+        <Autocomplete label="Bereich" required data={AREAS} value={area} onChange={setArea} />
+        <TextInput label="Titel" placeholder={`${base} – ${area || '…'}`} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>Abbrechen</Button><Button disabled={!area.trim()} onClick={save}>Kopieren</Button></Group>
+      </Stack>
+    </Modal>
   );
 }

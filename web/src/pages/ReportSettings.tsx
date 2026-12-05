@@ -11,7 +11,7 @@ import { CONFIDENTIALITY } from '../components/PrintButton';
 
 const TYPE: Record<string, string> = {
   risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'SoA', interview: 'Interview-Bericht', measures: 'Massnahmenliste',
-  bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht', maturity: 'Assessment-Bericht',
+  bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht', maturity: 'Assessment-Bericht', maturity_consolidated: 'Konsolidiertes Assessment',
 };
 
 const FOOTER_FIELDS = [

@@ -8,7 +8,7 @@ export const CONFIDENTIALITY = [
   { value: 'confidential', label: 'Vertraulich' }, { value: 'secret', label: 'Streng vertraulich' },
 ];
 
-export type ReportType = 'risk_report' | 'risk_sheet' | 'soa' | 'interview' | 'measures' | 'bia' | 'bia_overview' | 'maturity';
+export type ReportType = 'risk_report' | 'risk_sheet' | 'soa' | 'interview' | 'measures' | 'bia' | 'bia_overview' | 'maturity' | 'maturity_consolidated';
 
 const INFO: Record<ReportType, { title: string; summary: string; detail?: string }> = {
   risk_report: { title: 'Risikobericht', summary: 'Kennzahlen, Heatmap, Top 10, Entwicklung, Akzeptanzen', detail: 'zusätzlich ganzes Risikoregister und je Risiko ein Detailblatt' },
@@ -18,6 +18,7 @@ const INFO: Record<ReportType, { title: string; summary: string; detail?: string
   bia: { title: 'BIA-Bericht', summary: 'Prozess, Ressourcen, Schadensanalyse, Wiederanlaufparameter, Notfallablauf, Unterschriften', detail: 'zusätzlich Begründungen und abhängige Schutzobjekte mit Soll/Ist' },
   bia_overview: { title: 'BIA-Übersicht', summary: 'alle Geschäftsprozesse mit MTPD, RTO, RPO, MBCO, Status und Lücken', detail: 'zusätzlich die Lücken je Schutzobjekt' },
   maturity: { title: 'Assessment-Bericht (Reifegrad)', summary: 'Gesamtreife, je Funktion Tabelle und Netzdiagramm, alle Aktivitäten mit Bewertung, Kommentar und Priorität', detail: 'zusätzlich Massnahmen je Aktivität' },
+  maturity_consolidated: { title: 'Konsolidiertes Assessment', summary: 'Gesamtreife konsolidiert mit Vergleich der Bereiche, je Funktion Tabelle und Netzdiagramm, Hinweise auf Abweichungen', detail: 'zusätzlich alle Kategorien mit Abweichung oder Bereich unter Soll' },
   measures: { title: 'Massnahmenliste', summary: 'die angezeigten Massnahmen (aktiver Filter)', detail: 'zusätzlich Beschreibung je Massnahme' },
 };
 

@@ -58,7 +58,7 @@ export const entities: Record<string, EntityDef> = {
   engagement: { table: 'engagement', columns: ['title', 'start_date', 'end_date', 'client_contact_person_id', 'status', 'notes'], orderBy: 'created_at' },
   checklist: { table: 'checklist', columns: ['name', 'description', 'legal_entity_id', 'scale'], orderBy: 'name', softDelete: true },
   checklist_item: { table: 'checklist_item', columns: ['title', 'question', 'guidance', 'group_label', 'sort_order'], orderBy: 'sort_order' },
-  interview: { table: 'interview', columns: ['title', 'legal_entity_id', 'asset_id', 'org_unit_id', 'interview_date', 'interviewer_id', 'participant_person_ids', 'hazard_catalog_ids', 'status', 'reviewed_at', 'notes', 'current_item_id', 'scale', 'maturity_target', 'maturity_targets'], jsonColumns: ['maturity_targets'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true },
+  interview: { table: 'interview', columns: ['title', 'legal_entity_id', 'asset_id', 'org_unit_id', 'interview_date', 'interviewer_id', 'participant_person_ids', 'hazard_catalog_ids', 'status', 'reviewed_at', 'notes', 'current_item_id', 'scale', 'maturity_target', 'maturity_targets', 'area', 'area_asset_ids'], jsonColumns: ['maturity_targets'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true },
   scenario_template: { table: 'scenario_template', columns: ['name', 'description'], orderBy: 'name' },
   framework: { table: 'framework', columns: ['code', 'name', 'publisher', 'type', 'jurisdiction'], orderBy: 'name' },
   framework_version: { table: 'framework_version', columns: ['framework_id', 'version', 'valid_from', 'status', 'source'], orderBy: 'version' },

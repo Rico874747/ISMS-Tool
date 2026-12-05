@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../db.js';
 import { biaFull } from './bia.js';
-import { maturityReport } from '../reports/maturity-report.js';
+import { maturityReport, consolidatedReport } from '../reports/maturity-report.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { resolveLayout, loadBranding } from './report-layouts.js';
 import { normalizeLayout, type Layout } from '../reports/layout.js';
@@ -16,7 +16,7 @@ interface ReportBody { confidentiality?: string; scope?: Scope; params?: Record<
 const REPORT_TITLES: Record<string, string> = {
   risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'Erklärung zur Anwendbarkeit (SoA)',
   interview: 'Interview-Bericht (Gap-Analyse)', measures: 'Massnahmenliste', bia: 'Business Impact Analyse', bia_overview: 'BIA-Übersicht',
-  maturity: 'Assessment-Bericht (Reifegrad)',
+  maturity: 'Assessment-Bericht (Reifegrad)', maturity_consolidated: 'Konsolidiertes Assessment',
 };
 
 const BIA_L: Record<string, Record<string, string>> = {
@@ -471,6 +471,9 @@ export async function reportRoutes(app: FastifyInstance) {
         else if (type === 'maturity') {
           if (!p.id) throw Object.assign(new Error('Assessment fehlt'), { statusCode: 400 });
           built = await maturityReport(db, p, scope, get);
+        } else if (type === 'maturity_consolidated') {
+          if (!p.id) throw Object.assign(new Error('Konsolidierung fehlt'), { statusCode: 400 });
+          built = await consolidatedReport(db, p, scope);
         }
         else built = await measureReport(get, p, scope);
         if (scope === 'detail' && !['risk_sheet', 'bia'].includes(type)) title += ' (Detail)';

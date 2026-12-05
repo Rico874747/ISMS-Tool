@@ -34,10 +34,11 @@ export const SECTIONS: Record<string, [string, string][]> = {
   bia: [['kpis', 'Kennzahlen'], ['process', 'Geschäftsprozess'], ['resources', 'Ressourcen'], ['impacts', 'Schadensanalyse'], ['parameters', 'Wiederanlaufparameter'], ['strategy', 'Notfallstrategie'], ['procedure', 'Notfallablauf'], ['signatures', 'Prüfung und Genehmigung (Unterschriften)']],
   bia_overview: [['kpis', 'Kennzahlen']],
   maturity: [['kpis', 'Kennzahlen'], ['method', 'Bewertungsmethode und Skala'], ['overview', 'Gesamtreife mit Netzdiagramm'], ['functions', 'Funktionen mit Netzdiagrammen'], ['activities', 'Bewertung je Aktivität'], ['measures', 'Massnahmen'], ['signatures', 'Bestätigung (Unterschriften)']],
+  maturity_consolidated: [['kpis', 'Kennzahlen'], ['areas', 'Bereiche'], ['overview', 'Gesamtreife je Funktion'], ['functions', 'Funktionen mit Netzdiagrammen'], ['deviations', 'Abweichungen'], ['signatures', 'Bestätigung (Unterschriften)']],
 };
 
 export const REPORT_TYPES: Record<string, string> = {
-  risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'SoA', interview: 'Interview-Bericht', measures: 'Massnahmenliste', bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht', maturity: 'Assessment-Bericht',
+  risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'SoA', interview: 'Interview-Bericht', measures: 'Massnahmenliste', bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht', maturity: 'Assessment-Bericht', maturity_consolidated: 'Konsolidiertes Assessment',
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

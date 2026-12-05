@@ -1,6 +1,6 @@
 import type { Db } from '../db.js';
-import { maturityResult } from '../routes/maturity.js';
-import { radarSvg, NA_TEXT, type Node } from '../maturity/evaluate.js';
+import { maturityResult, consolidationResult } from '../routes/maturity.js';
+import { radarSvg, radarMultiSvg, AREA_COLORS, NA_TEXT, type Node, type ConsNode } from '../maturity/evaluate.js';
 import { type Content, fmtDate, kpis, lab, MUTED, signatures, table, txt } from './pdf.js';
 
 const f2 = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(2));
@@ -98,5 +98,86 @@ export async function maturityReport(db: Db, p: Record<string, any>, scope: 'sum
       ['Datum', fmtDate(iv.interview_date)], ['Erstellt durch', txt(interviewer)], ['Beteiligte', d.participants.map((x: any) => x.function ? `${x.name} (${x.function})` : x.name).join(', ') || '–'],
       ['Status', lab('interview_status', iv.status)]] as [string, string][],
     body, objectId: iv.id as string, draft: !r.complete,
+  };
+}
+
+// ---------------------------------------------------------------- Konsolidiertes Assessment (mehrere Bereiche, z.B. IT und OT)
+
+function compareTable(head: string, rows: (ConsNode & { label: string; bold?: boolean })[], areas: { id: string; label: string }[]): Content {
+  const w = Math.max(30, Math.min(44, 160 / Math.max(areas.length, 1)));
+  return table([head, ...areas.map((a) => a.label), 'konsol.', 'Soll', 'erfüllt', '!'], rows.map((r) => [
+    { text: r.label, bold: !!r.bold },
+    ...areas.map((a) => { const v = r.areas.find((x) => x.id === a.id); return { text: f2(v?.ist), alignment: 'right', color: v?.ist != null && v.ist < v.soll ? BAD : undefined }; }),
+    { text: f2(r.ist), alignment: 'right', bold: true }, { text: f2(r.soll), alignment: 'right' }, yes(r.fulfilled),
+    { text: r.warnings.length ? '!' : '', color: '#e8590c', bold: true, alignment: 'center' },
+  ]), ['*', ...areas.map(() => w), 34, 30, 36, 12]);
+}
+
+function multiRadar(axes: string[], rows: ConsNode[], areas: { id: string; label: string }[], width = 230): Content {
+  const series: { label: string; color: string; values: (number | null)[]; dash?: string; fill?: boolean; width?: number }[] = [
+    { label: 'Soll', color: '#e8590c', dash: '4 3', values: rows.map((r) => r.soll) },
+    ...areas.map((a, i) => ({ label: a.label, color: AREA_COLORS[i % AREA_COLORS.length], width: 1.3, values: rows.map((r) => r.areas.find((x) => x.id === a.id)?.ist ?? null) })),
+    { label: 'konsolidiert', color: '#212529', fill: true, width: 2, values: rows.map((r) => r.ist) },
+  ];
+  return { stack: [
+    { svg: radarMultiSvg(axes, series, 320), width, alignment: 'center' },
+    { text: series.flatMap((s) => [{ text: s.dash ? '- - ' : '■ ', color: s.color }, `${s.label}   `]), style: 'small', alignment: 'center' },
+  ] };
+}
+
+export async function consolidatedReport(db: Db, p: Record<string, any>, scope: 'summary' | 'detail') {
+  const d = await consolidationResult(db, p.id);
+  if (!d) throw Object.assign(new Error('Konsolidierung nicht gefunden'), { statusCode: 404 });
+  const c = d.consolidation, r = d.result;
+  const areas = r.areas.map((a) => ({ id: a.id, label: a.label }));
+  const body: Content[] = [];
+  body.push({ _sec: 'maturity_consolidated.kpis' });
+  body.push(kpis([['Gesamtreife konsolidiert', f2(r.overall.ist)], ['Soll', f2(r.overall.soll)], ['Anforderung erfüllt', r.overall.fulfilled == null ? '–' : r.overall.fulfilled ? 'ja' : 'nein'], ['Hinweise', String(r.warnings)]]));
+  if (r.overall.warnings.length) body.push({ text: `${r.overall.fulfilled ? 'Erfüllt nur im Mittel: ' : 'Hinweis: '}${r.overall.warnings.join('; ')}.`, color: '#e8590c', bold: true, margin: [0, 6, 0, 0] });
+  if (r.areas.some((a) => !a.complete)) body.push({ text: `Noch nicht vollständig bewertet: ${r.areas.filter((a) => !a.complete).map((a) => a.label).join(', ')}.`, color: '#e8590c', margin: [0, 4, 0, 0] });
+
+  body.push({ _sec: 'maturity_consolidated.areas' });
+  body.push({ text: 'Bereiche', style: 'h2', headlineLevel: 1 });
+  body.push(table(['Bereich', 'Assessment', 'Gewicht', 'Gesamt', 'Soll', 'erfüllt', 'bewertet'], r.areas.map((a) => {
+    const m = d.members.find((x: any) => x.interview_id === a.id);
+    return [{ text: a.label, bold: true }, `${m?.ref_code ?? ''} ${m?.title ?? ''}`.trim(), { text: String(a.weight), alignment: 'right' }, { text: f2(a.overall.ist), alignment: 'right' },
+      { text: f2(a.overall.soll), alignment: 'right' }, yes(a.overall.fulfilled), `${a.overall.rated + a.overall.na} / ${a.overall.total}`];
+  }), [50, '*', 40, 40, 34, 40, 50]));
+  body.push({ text: 'Methode: je Kategorie gewichteter Mittelwert der Bereiche (gleiche Gewichte = einfacher Mittelwert); Funktion = Mittelwert der Kategorien, Gesamtreife = Mittelwert der Funktionen, wie im Assessment-Tool IKT-Minimalstandard 1.11. Erfüllt, wenn der konsolidierte Wert das Soll erreicht. «!» markiert Zeilen, in denen ein Bereich unter Soll liegt oder die Bereiche um 1 Tier oder mehr abweichen.', style: 'small', color: MUTED, margin: [0, 4, 0, 0] });
+
+  body.push({ _sec: 'maturity_consolidated.overview' });
+  body.push({ text: 'Gesamtreife je Funktion', style: 'h1', headlineLevel: 1, pageBreak: 'before' });
+  body.push({ columns: [
+    { width: '*', stack: [compareTable('Funktion', [...r.functions.map((f) => ({ ...f, label: `${f.code} ${short(f.title)}` })), { ...r.overall, label: 'Gesamt', bold: true }], areas)] },
+    { width: 230, stack: [multiRadar(r.functions.map((f) => `${f.code} ${short(f.title)}`), r.functions, areas)] },
+  ], columnGap: 12 });
+
+  body.push({ _sec: 'maturity_consolidated.functions' });
+  for (const f of r.functions) {
+    body.push({ text: `${f.code} ${f.title}`, style: 'h2', headlineLevel: 1, margin: [0, 14, 0, 4] });
+    body.push({ unbreakable: true, columns: [
+      { width: '*', stack: [compareTable('Kategorie', [...f.categories.map((x) => ({ ...x, label: `${x.code} ${short(x.title)}` })), { ...f, label: `${f.code} gesamt`, bold: true }], areas)] },
+      { width: 230, stack: [multiRadar(f.categories.map((x) => short(x.title)), f.categories, areas)] },
+    ], columnGap: 12 });
+  }
+
+  body.push({ _sec: 'maturity_consolidated.deviations' });
+  const dev = r.functions.flatMap((f) => f.categories.filter((x) => x.warnings.length).map((x) => ({ ...x, fn: f.code })))
+    .sort((a, b) => (b.spread ?? 0) - (a.spread ?? 0));
+  body.push({ text: 'Abweichungen und Bereiche unter Soll', style: 'h1', headlineLevel: 1, pageBreak: 'before' });
+  body.push(dev.length ? table(['Kategorie', ...areas.map((a) => a.label), 'Abw.', 'Hinweis'], (scope === 'detail' ? dev : dev.slice(0, 15)).map((x) => [
+    `${x.code} ${short(x.title)}`, ...areas.map((a) => { const v = x.areas.find((y) => y.id === a.id); return { text: f2(v?.ist), alignment: 'right', color: v?.ist != null && v.ist < v.soll ? BAD : undefined }; }),
+    { text: f2(x.spread), alignment: 'right' }, { text: x.warnings.join('; '), style: 'small' },
+  ]), ['*', ...areas.map(() => 34), 30, 170]) : { text: 'Keine Abweichungen: alle Bereiche erreichen das Soll und liegen weniger als 1 Tier auseinander.', color: MUTED });
+  if (scope !== 'detail' && dev.length > 15) body.push({ text: `… und ${dev.length - 15} weitere (Detailbericht).`, style: 'small', color: MUTED });
+  body.push({ text: 'Die Bewertung je Aktivität steht in den Berichten der einzelnen Bereiche.', style: 'small', color: MUTED, margin: [0, 6, 0, 0] });
+
+  body.push({ _sec: 'maturity_consolidated.signatures' });
+  body.push(signatures([{ role: 'Erstellt durch' }, { role: 'Kenntnisnahme' }], 'Bestätigung'));
+  return {
+    subtitle: `${c.ref_code} ${c.title}`,
+    facts: [['Konsolidierung', `${c.ref_code} ${c.title}`], ['Gesellschaft', txt(c.legal_entity_name)], ['Bereiche', areas.map((a) => a.label).join(', ')],
+      ['Gewichtung', r.areas.every((a) => a.weight === r.areas[0].weight) ? 'gleich (Mittelwert)' : r.areas.map((a) => `${a.label} ${a.weight}`).join(', ')]] as [string, string][],
+    body, objectId: c.id as string, draft: r.areas.some((a) => !a.complete),
   };
 }
