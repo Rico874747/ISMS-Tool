@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ActionIcon, Anchor, Badge, Button, Grid, Group, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconArrowLeft, IconEdit, IconTrash, IconPlus } from '@tabler/icons-react';
+import { ActionIcon, Anchor, Badge, Button, Grid, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, Textarea, Title, Tooltip } from '@mantine/core';
+import { IconAdjustments, IconArrowLeft, IconEdit, IconTrash, IconPlus } from '@tabler/icons-react';
 import { useApi, put, post, del, run } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal, FieldInput, useRef, type FieldDef } from '../components/fields';
 import { LevelBadge, ProtBadge, StatusBadge } from '../components/Badges';
-import { assetFields, CONTROL_STATUS } from '../defs';
+import { assetFields, O } from '../defs';
+
+const FIELD_TYPE: Record<string, string> = { text: 'text', number: 'number', date: 'date', select: 'select', boolean: 'bool', url: 'text', multiselect: 'list', asset_ref: 'text' };
 
 export function AssetDetail() {
   const { id } = useParams();
@@ -21,15 +23,21 @@ export function AssetDetail() {
   const [custom, setCustom] = useState<Record<string, any>>({});
   const [rel, setRel] = useState<{ type?: string | null; target?: string | null; dir: string }>({ dir: 'out' });
   const [newCtl, setNewCtl] = useState<string | null>(null);
+  const [adj, setAdj] = useState<any | null>(null);
   useEffect(() => { if (data) setCustom(data.asset.custom_fields ?? {}); }, [data]);
-  const dimScale = useDims();
   if (!data) return null;
   const a = data.asset;
-  const customFields: FieldDef[] = [...(a.group_fields ?? []), ...(a.class_fields ?? [])].map((f: any) => ({ key: f.key, label: f.label, type: f.type === 'bool' ? 'bool' : f.type, options: f.options }));
+  const customFields: FieldDef[] = data.fields.map((f: any) => f.data_type === 'person'
+    ? { key: f.key, label: f.label, type: 'ref', ref: 'app_user', refLabel: (p: any) => p.display_name, required: f.required }
+    : { key: f.key, label: f.label, type: (FIELD_TYPE[f.data_type] ?? 'text') as FieldDef['type'], options: f.options ?? undefined, required: f.required });
   const levelOptions = (scaleId?: string) => levels.filter((l) => !scaleId || l.scale_id === scaleId).map((l) => ({ value: String(l.value), label: `${l.value} ${l.label}` }));
 
-  const setClass = (dimension_id: string, level_value: string | null, rationale?: string) =>
-    run(() => put(`/api/assets/${id}/classification`, { dimension_id, level_value: level_value ? Number(level_value) : null, rationale }), reload);
+  const setClass = (c: any, patch: Record<string, any>) =>
+    run(() => put(`/api/assets/${id}/classification`, { dimension_id: c.dimension_id, level_value: c.own_value, adjustment: c.adjustment, adjusted_value: c.adjusted_value, adjustment_reason: c.adjustment_reason, ...patch }), reload);
+  const outTypes = relTypes.filter((t) => t.source_group_id === a.asset_group_id);
+  const inTypes = relTypes.filter((t) => t.target_group_id === a.asset_group_id);
+  const selType = relTypes.find((t) => t.id === rel.type);
+  const otherGroup = selType ? (rel.dir === 'out' ? selType.target_group_id : selType.source_group_id) : null;
   const addRelation = () => {
     if (!rel.type || !rel.target) return;
     const body = rel.dir === 'out' ? { source_asset_id: id, target_asset_id: rel.target, relation_type_id: rel.type } : { source_asset_id: rel.target, target_asset_id: id, relation_type_id: rel.type };
@@ -56,22 +64,24 @@ export function AssetDetail() {
           <Paper withBorder p="md">
             <Title order={4} mb="sm">Schutzbedarf</Title>
             <Table>
-              <Table.Thead><Table.Tr><Table.Th>Dimension</Table.Th><Table.Th>Eigene Bewertung</Table.Th><Table.Th>Wirksam</Table.Th><Table.Th>Begründung / Herkunft</Table.Th></Table.Tr></Table.Thead>
+              <Table.Thead><Table.Tr><Table.Th>Dimension</Table.Th><Table.Th>Eigene Bewertung</Table.Th><Table.Th>Wirksam</Table.Th><Table.Th>Herkunft</Table.Th><Table.Th /></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {data.classification.map((c: any) => (
                   <Table.Tr key={c.dimension_id}>
                     <Table.Td><Text size="sm">{c.name}</Text></Table.Td>
                     <Table.Td w={150}>
-                      <Select size="xs" clearable disabled={!canWrite} data={levelOptions(dimScale[c.dimension_id])} value={c.own_value ? String(c.own_value) : null}
-                        onChange={(v) => setClass(c.dimension_id, v, c.rationale)} placeholder="–" />
+                      <Select size="xs" clearable disabled={!canWrite} data={levelOptions(c.scale_id)} value={c.own_value ? String(c.own_value) : null}
+                        onChange={(v) => setClass(c, { level_value: v ? Number(v) : null })} placeholder="–" />
                     </Table.Td>
-                    <Table.Td><ProtBadge value={c.effective_value} inherited={!!c.source_asset_id} /></Table.Td>
+                    <Table.Td><ProtBadge value={c.effective_value} inherited={!!c.source_asset_id && c.adjustment === 'none'} /></Table.Td>
                     <Table.Td>
-                      {c.source_asset_id
-                        ? <Text size="xs" c="dimmed">vererbt von <Anchor size="xs" onClick={() => nav(`/schutzobjekte/${c.source_asset_id}`)}>{c.source_ref} {c.source_name}</Anchor></Text>
-                        : c.own_value ? <TextInput size="xs" variant="unstyled" placeholder="Begründung erfassen" defaultValue={c.rationale ?? ''} disabled={!canWrite}
-                          onBlur={(e) => e.currentTarget.value !== (c.rationale ?? '') && setClass(c.dimension_id, String(c.own_value), e.currentTarget.value)} /> : null}
+                      {c.adjustment && c.adjustment !== 'none'
+                        ? <Text size="xs">angepasst ({c.adjustment === 'cumulation' ? 'Kumulation' : c.adjustment === 'distribution' ? 'Verteilung' : 'andere'}): {c.adjustment_reason}</Text>
+                        : c.source_asset_id
+                          ? <Text size="xs" c="dimmed">vererbt von <Anchor size="xs" onClick={() => nav(`/schutzobjekte/${c.source_asset_id}`)}>{c.source_ref} {c.source_name}</Anchor></Text>
+                          : null}
                     </Table.Td>
+                    <Table.Td w={40}>{canWrite && <Tooltip label="Kumulation oder Verteilung begründet anpassen"><ActionIcon variant="subtle" onClick={() => setAdj({ ...c, adjustment: c.adjustment ?? 'none' })}><IconAdjustments size={16} /></ActionIcon></Tooltip>}</Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -80,8 +90,8 @@ export function AssetDetail() {
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 6 }}>
           <Paper withBorder p="md">
-            <Title order={4} mb="sm">Zusatzfelder</Title>
-            {customFields.length === 0 && <Text size="sm" c="dimmed">Für diese Gruppe sind keine Zusatzfelder definiert (Stammdaten › Schutzobjekt-Gruppen).</Text>}
+            <Title order={4} mb="sm">Weitere Angaben</Title>
+            {customFields.length === 0 && <Text size="sm" c="dimmed">Für diese Gruppe sind keine Zusatzfelder definiert (Stammdaten › Schutzobjekt-Klassen).</Text>}
             <Stack gap="xs">
               {customFields.map((f) => <FieldInput key={f.key} f={f} value={custom[f.key]} values={custom} onChange={(v) => setCustom((s) => ({ ...s, [f.key]: v }))} />)}
             </Stack>
@@ -105,9 +115,9 @@ export function AssetDetail() {
             </Table>
             {canWrite && (
               <Group mt="sm" align="end">
-                <Select size="xs" w={170} label="Richtung" data={[{ value: 'out', label: 'Dieses Objekt …' }, { value: 'in', label: '… dieses Objekt' }]} value={rel.dir} onChange={(v) => setRel({ ...rel, dir: v ?? 'out' })} />
-                <Select size="xs" w={220} label="Beziehung" data={relTypes.map((t) => ({ value: t.id, label: rel.dir === 'out' ? t.name : `${t.name} (Quelle)` }))} value={rel.type ?? null} onChange={(v) => setRel({ ...rel, type: v })} />
-                <Select size="xs" w={300} label="Schutzobjekt" searchable data={allAssets.filter((x) => x.id !== id).map((x) => ({ value: x.id, label: `${x.ref_code} ${x.name}` }))} value={rel.target ?? null} onChange={(v) => setRel({ ...rel, target: v })} />
+                <Select size="xs" w={170} label="Richtung" data={[{ value: 'out', label: 'Dieses Objekt …' }, { value: 'in', label: '… dieses Objekt' }]} value={rel.dir} onChange={(v) => setRel({ dir: v ?? 'out' })} />
+                <Select size="xs" w={240} label="Beziehung" data={(rel.dir === 'out' ? outTypes : inTypes).map((t) => ({ value: t.id, label: rel.dir === 'out' ? t.name : (t.reverse_name ?? t.name) }))} value={rel.type ?? null} onChange={(v) => setRel({ ...rel, type: v, target: null })} />
+                <Select size="xs" w={300} label="Schutzobjekt" searchable disabled={!otherGroup} data={allAssets.filter((x) => x.id !== id && x.asset_group_id === otherGroup).map((x) => ({ value: x.id, label: `${x.ref_code} ${x.name}` }))} value={rel.target ?? null} onChange={(v) => setRel({ ...rel, target: v })} />
                 <Button size="xs" leftSection={<IconPlus size={14} />} onClick={addRelation}>Verknüpfen</Button>
               </Group>
             )}
@@ -123,7 +133,7 @@ export function AssetDetail() {
                   <Table.Tr key={c.id}>
                     <Table.Td><Anchor size="sm" onClick={() => nav(`/controls/${c.control_id}`)}>{c.ref_code} {c.name}</Anchor>
                       {c.acceptance_criteria && <Text size="xs" c="dimmed">Kriterium: {c.acceptance_criteria}</Text>}</Table.Td>
-                    <Table.Td w={150}><Select size="xs" disabled={!canWrite} data={CONTROL_STATUS} value={c.status} onChange={(v) => run(() => put(`/api/e/control_implementation/${c.id}`, { status: v }), reload)} /></Table.Td>
+                    <Table.Td w={150}><Select size="xs" disabled={!canWrite} data={O.control_status} value={c.status} onChange={(v) => run(() => put(`/api/e/control_implementation/${c.id}`, { status: v }), reload)} /></Table.Td>
                     <Table.Td w={110}><NumberInput size="xs" min={0} max={100} step={10} disabled={!canWrite} defaultValue={c.fulfillment_pct}
                       onBlur={(e) => run(() => put(`/api/e/control_implementation/${c.id}`, { fulfillment_pct: Number(e.currentTarget.value) || 0 }), reload)} /></Table.Td>
                     <Table.Td w={40}>{canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/e/control_implementation/${c.id}`), reload)}><IconTrash size={14} /></ActionIcon>}</Table.Td>
@@ -160,12 +170,19 @@ export function AssetDetail() {
         </Grid.Col>
       </Grid>
       <EntityModal entity="asset" fields={assetFields()} opened={editing} initial={a} onClose={() => setEditing(false)} onSaved={reload} />
+      <Modal opened={!!adj} onClose={() => setAdj(null)} title={`Schutzbedarf anpassen: ${adj?.name ?? ''}`}>
+        {adj && <Stack gap="sm">
+          <Text size="sm" c="dimmed">Nach dem Maximumprinzip ergibt sich {adj.inherited_level ? `vererbt Stufe ${adj.inherited_level}` : 'kein vererbter Wert'}. Bei Kumulation (mehrere Objekte zusammen wiegen schwerer) oder Verteilung (redundante Systeme) kann der Wert begründet angepasst werden.</Text>
+          <Select label="Anpassung" data={[{ value: 'none', label: 'keine' }, { value: 'cumulation', label: 'Kumulation (erhöhen)' }, { value: 'distribution', label: 'Verteilung (senken)' }, { value: 'other', label: 'andere' }]}
+            value={adj.adjustment} onChange={(v) => setAdj({ ...adj, adjustment: v ?? 'none' })} allowDeselect={false} />
+          {adj.adjustment !== 'none' && <>
+            <Select label="Angepasster Schutzbedarf" data={levelOptions(adj.scale_id)} value={adj.adjusted_value ? String(adj.adjusted_value) : null} onChange={(v) => setAdj({ ...adj, adjusted_value: v ? Number(v) : null })} />
+            <Textarea label="Begründung" required autosize minRows={2} value={adj.adjustment_reason ?? ''} onChange={(e) => setAdj({ ...adj, adjustment_reason: e.currentTarget.value })} />
+          </>}
+          <Group justify="flex-end"><Button onClick={async () => { if (await setClass(adj, {})) setAdj(null); }}>Speichern</Button></Group>
+        </Stack>}
+      </Modal>
     </Stack>
   );
 }
 
-/** Zuordnung Dimension -> Skala */
-function useDims() {
-  const dims = useRef('classification_dimension');
-  return Object.fromEntries(dims.map((d) => [d.id, d.scale_id])) as Record<string, string>;
-}

@@ -80,15 +80,22 @@ Ab dem zweiten Mal genügt meist ein Doppelklick auf `start-mac.command` (beim e
 
 ### ISO 27001 / 27002 importieren
 
-1. **Kataloge und SoA** › **Excel-Vorlage** herunterladen (liegt auch im Ordner `vorlagen`).
-2. Codes 5.1 bis 8.34 sind vorbereitet. Ergänzen Sie Titel, Control-Text, Zweck und Umsetzungshinweise aus Ihrer **lizenzierten** Normausgabe. Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten.
-3. **Katalog importieren** › Datei wählen › **Probelauf** › **Importieren**.
-4. Optional **Fehlende Controls anlegen**: erzeugt pro Anforderung ein eigenes Control, das Sie danach umbenennen, zusammenfassen und Schutzobjekten zuordnen.
-5. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie direkt in der Tabelle und exportieren sie als Excel.
+Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe. Drei Formate werden automatisch erkannt:
+
+- **Ihre Massnahmen-Importvorlage** (Excel mit den Blättern «Kapitel» und «Einträge», Spalten «Text D», «Hilfetext D», Rollen R1 bis Rn). Massnahme, Zweck und Anleitung werden aus «Text D» getrennt, die Attribute (#Preventive usw.) aus «Hilfetext D», und ein «D» in einer Rollenspalte wird als verantwortliche Rolle (RACI «R») übernommen. Für die englischen Texte wählen Sie beim Import die Sprache «Englisch».
+- **Die Excel-Vorlage dieses Tools** (Knopf **Excel-Vorlage**, liegt auch im Ordner `vorlagen`): Codes 5.1 bis 8.34 sind vorbereitet, Sie ergänzen Titel und Texte.
+- **JSON** im Format des Projekts.
+
+1. **Kataloge und SoA** › **Katalog importieren** › Datei wählen › **Probelauf**. Der Probelauf zeigt, wie viele Kapitel, Anforderungen und Rollen erkannt wurden.
+2. Name (z.B. «ISO/IEC 27002») und Version (z.B. «2022») prüfen › **Importieren**. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
+3. Optional **Fehlende Controls anlegen**: erzeugt pro Anforderung ein eigenes Control, das Sie danach umbenennen, zusammenfassen und Schutzobjekten zuordnen.
+4. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Normtext, Attribute und Rollen.
 
 ### Risikoprozess
 
-Risiken › **Neues Risiko** › Schritte 1 bis 7 in den Reitern: Szenario in Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie, Controls, Bewertung brutto/netto/Ziel, Akzeptanz des Restrisikos. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert.
+Risiken › **Neues Risiko** › Schritte 1 bis 7 in den Reitern: Szenario in Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie mit Brutto-Bewertung, Controls, Netto- und Zielbewertung, Akzeptanz des Restrisikos. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert mit Begründung.
+
+Bewertungen gehören zu einer **Risikoanalyse pro Jahr und Gesellschaft** (z.B. «Risikoanalyse 2026», wird automatisch angelegt). Mit **Risikoanalyse genehmigen** wird sie eingefroren; die nächste Bewertung startet eine neue Analyse. So entsteht der Mehrjahresvergleich im Reiter 6.
 
 ---
 

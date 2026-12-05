@@ -3,18 +3,21 @@ import { config } from './config.js';
 
 // Datum als Text zurueckgeben (kein Zeitzonen-Versatz)
 pg.types.setTypeParser(1082, (v: string) => v);
+// numeric als Zahl (Scores, Prozentwerte, Gewichte)
+pg.types.setTypeParser(1700, (v: string) => parseFloat(v));
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
+// Schema isms (Datenmodell v1.0) zuerst im Suchpfad
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10, options: '-c search_path=isms,public' });
 
 export type Db = pg.PoolClient;
 
 /** Fuehrt fn in einer Transaktion mit Mandantenkontext und Row-Level-Security aus. */
-export async function withTenant<T>(tenantId: string, fn: (db: Db) => Promise<T>): Promise<T> {
+export async function withTenant<T>(tenantId: string, fn: (db: Db) => Promise<T>, userId?: string | null): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE isms_app');
-    await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await client.query(`SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)`, [tenantId, userId ?? '']);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -50,12 +53,4 @@ export async function nextRef(db: Db, tenantId: string, prefix: string): Promise
     [tenantId, prefix],
   );
   return `${prefix}-${String(r.rows[0].last).padStart(3, '0')}`;
-}
-
-export async function audit(db: Db, tenantId: string, userId: string | null, objectType: string,
-  objectId: string | null, action: string, changes?: unknown) {
-  await db.query(
-    `INSERT INTO audit_log (tenant_id, object_type, object_id, action, changes, user_id) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [tenantId, objectType, objectId, action, changes === undefined ? null : JSON.stringify(changes), userId],
-  );
 }

@@ -2,240 +2,251 @@ import { withAdmin, withTenant, nextRef, type Db } from './db.js';
 import { hashPassword } from './auth.js';
 import { config } from './config.js';
 
-/** Standard-Stammdaten fuer einen neuen Mandanten. Alles ist danach im Tool anpassbar. */
-export async function seedTenantDefaults(db: Db, tenantId: string) {
-  const ins = async (sql: string, params: unknown[]) => (await db.query(sql, params)).rows[0];
+type Row = Record<string, any>;
+const one = async (db: Db, sql: string, params: unknown[]): Promise<Row> => (await db.query(sql, params)).rows[0];
 
-  // Skalen
-  const scale = async (code: string, name: string, kind: string, levels: [number, string, string, string][]) => {
-    const s = await ins(`INSERT INTO scale (tenant_id, code, name, kind) VALUES ($1,$2,$3,$4) RETURNING id`, [tenantId, code, name, kind]);
+export const LEVEL_COLORS: Record<string, string> = { tief: '#2f9e44', mittel: '#f59f00', hoch: '#f76707', 'sehr hoch': '#e03131' };
+
+/** Standard-Stammdaten fuer einen neuen Mandanten (Datenmodell v1.0). Alles ist danach im Tool anpassbar. */
+export async function seedTenantDefaults(db: Db, tenantId: string, legalEntityName: string) {
+  const T = tenantId;
+  const le = await one(db, `INSERT INTO legal_entity (tenant_id, name, country, is_group_holding, group_importance) VALUES ($1,$2,'CH',true,3) RETURNING id`, [T, legalEntityName]);
+  await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, le.id]);
+
+  const scale = async (name: string, type: string, levels: [number, string, string, string][]) => {
+    const s = await one(db, `INSERT INTO scale (tenant_id, name, type) VALUES ($1,$2,$3) RETURNING id`, [T, name, type]);
     for (const [value, label, description, color] of levels) {
-      await db.query(`INSERT INTO scale_level (tenant_id, scale_id, value, label, description, color) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [tenantId, s.id, value, label, description, color]);
+      await db.query(`INSERT INTO scale_level (tenant_id, scale_id, value, label, description, color) VALUES ($1,$2,$3,$4,$5,$6)`, [T, s.id, value, label, description, color]);
     }
     return s.id as string;
   };
-  const lScale = await scale('W', 'Eintrittswahrscheinlichkeit', 'likelihood', [
-    [1, 'selten', 'seltener als alle 10 Jahre', '#2f9e44'],
-    [2, 'möglich', 'alle 3 bis 10 Jahre', '#f59f00'],
-    [3, 'wahrscheinlich', 'alle 1 bis 3 Jahre', '#f76707'],
-    [4, 'häufig', 'mehrmals pro Jahr', '#e03131'],
-  ]);
-  const iScale = await scale('A', 'Auswirkung', 'impact', [
-    [1, 'gering', 'kaum spürbar, intern behebbar', '#2f9e44'],
-    [2, 'mittel', 'spürbar, begrenzte Wirkung nach aussen', '#f59f00'],
-    [3, 'hoch', 'erheblich, Kunden oder Behörden betroffen', '#f76707'],
-    [4, 'sehr hoch', 'existenzbedrohend oder schwere Personenschäden', '#e03131'],
-  ]);
-  const cScale = await scale('S', 'Schutzbedarf', 'classification', [
-    [1, 'tief', 'keine besonderen Anforderungen', '#2f9e44'],
-    [2, 'mittel', 'normale Anforderungen', '#f59f00'],
-    [3, 'hoch', 'erhöhte Anforderungen', '#f76707'],
-    [4, 'sehr hoch', 'höchste Anforderungen', '#e03131'],
-  ]);
-  await scale('E', 'Erfüllungsgrad', 'fulfillment', [
-    [0, 'nicht erfüllt', '0 %', '#e03131'],
-    [1, 'ansatzweise', '25 %', '#f76707'],
-    [2, 'teilweise', '50 %', '#f59f00'],
-    [3, 'weitgehend', '75 %', '#74b816'],
-    [4, 'vollständig', '100 %', '#2f9e44'],
-  ]);
+  const lScale = await scale('Eintrittswahrscheinlichkeit', 'likelihood', [
+    [1, 'selten', 'seltener als alle 10 Jahre', '#2f9e44'], [2, 'möglich', 'alle 3 bis 10 Jahre', '#f59f00'],
+    [3, 'wahrscheinlich', 'alle 1 bis 3 Jahre', '#f76707'], [4, 'häufig', 'mehrmals pro Jahr', '#e03131']]);
+  const iScale = await scale('Auswirkung', 'impact', [
+    [1, 'gering', 'kaum spürbar, intern behebbar', '#2f9e44'], [2, 'mittel', 'spürbar, begrenzte Wirkung nach aussen', '#f59f00'],
+    [3, 'hoch', 'erheblich, Kunden oder Behörden betroffen', '#f76707'], [4, 'sehr hoch', 'existenzbedrohend oder schwere Personenschäden', '#e03131']]);
+  const cScale = await scale('Schutzbedarf', 'classification', [
+    [1, 'tief', 'keine besonderen Anforderungen', '#2f9e44'], [2, 'mittel', 'normale Anforderungen', '#f59f00'],
+    [3, 'hoch', 'erhöhte Anforderungen', '#f76707'], [4, 'sehr hoch', 'höchste Anforderungen', '#e03131']]);
+  await scale('Erfüllungsgrad', 'fulfillment', [
+    [0, 'nicht erfüllt', '0 %', '#e03131'], [1, 'ansatzweise', '25 %', '#f76707'], [2, 'teilweise', '50 %', '#f59f00'],
+    [3, 'weitgehend', '75 %', '#74b816'], [4, 'vollständig', '100 %', '#2f9e44']]);
 
-  await db.query(
-    `INSERT INTO risk_model (tenant_id, name, version, likelihood_scale_id, impact_scale_id, level_thresholds, appetite_score)
-     VALUES ($1, 'Standard-Risikomodell', '1.0', $2, $3, $4, 6)`,
-    [tenantId, lScale, iScale, JSON.stringify([
-      { min_score: 1, label: 'tief', color: '#2f9e44' },
-      { min_score: 4, label: 'mittel', color: '#f59f00' },
-      { min_score: 8, label: 'hoch', color: '#f76707' },
-      { min_score: 12, label: 'sehr hoch', color: '#e03131' },
-    ])],
-  );
-
-  const impacts = ['Operativ', 'Rechtlich / Compliance', 'Finanziell', 'Reputation', 'Datenschutz / Privacy', 'Personenschäden'];
-  for (const [i, n] of impacts.entries()) {
-    await db.query(`INSERT INTO impact_category (tenant_id, name, sort_order) VALUES ($1,$2,$3)`, [tenantId, n, i]);
+  // Risikomatrix: Stufe je Zelle "W,A"
+  const matrix: Record<string, string> = {};
+  for (let l = 1; l <= 4; l++) for (let i = 1; i <= 4; i++) {
+    const s = l * i;
+    matrix[`${l},${i}`] = s >= 12 ? 'sehr hoch' : s >= 8 ? 'hoch' : s >= 4 ? 'mittel' : 'tief';
+  }
+  const rm = await one(db, `INSERT INTO risk_model (tenant_id, name, version, likelihood_scale_id, impact_scale_id, matrix, appetite_score, acceptance_authority, status, valid_from)
+    VALUES ($1,'Standard-Risikomodell',1,$2,$3,$4,6,$5,'active',current_date) RETURNING id`,
+    [T, lScale, iScale, JSON.stringify(matrix), JSON.stringify({ tief: 'Risk Owner', mittel: 'Risk Owner', hoch: 'CISO', 'sehr hoch': 'Geschäftsleitung' })]);
+  const impacts: [string, string][] = [['operational', 'Operativ'], ['legal', 'Rechtlich / Compliance'], ['financial', 'Finanziell'],
+    ['reputation', 'Reputation'], ['privacy', 'Datenschutz / Privacy'], ['safety', 'Personenschäden']];
+  for (const [i, [code, name]] of impacts.entries()) {
+    await db.query(`INSERT INTO impact_category (tenant_id, risk_model_id, code, name, sort_order) VALUES ($1,$2,$3,$4,$5)`, [T, rm.id, code, name, i]);
   }
 
-  const dims: [string, string, boolean][] = [
-    ['C', 'Vertraulichkeit', true], ['I', 'Integrität', true], ['A', 'Verfügbarkeit', true],
-    ['AU', 'Authentizität', true], ['N', 'Nachvollziehbarkeit', true], ['DS', 'Datenschutz', true],
-  ];
-  for (const [i, [code, name, inh]] of dims.entries()) {
-    await db.query(`INSERT INTO classification_dimension (tenant_id, code, name, scale_id, inherits, sort_order) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [tenantId, code, name, cScale, inh, i]);
+  const scheme = await one(db, `INSERT INTO classification_scheme (tenant_id, name) VALUES ($1,'Schutzbedarf') RETURNING id`, [T]);
+  const dims: [string, string][] = [['C', 'Vertraulichkeit'], ['I', 'Integrität'], ['A', 'Verfügbarkeit'], ['AU', 'Authentizität'], ['N', 'Nachvollziehbarkeit'], ['DS', 'Datenschutz']];
+  for (const [i, [code, name]] of dims.entries()) {
+    await db.query(`INSERT INTO classification_dimension (tenant_id, scheme_id, code, name, scale_id, sort_order) VALUES ($1,$2,$3,$4,$5,$6)`, [T, scheme.id, code, name, cScale, i]);
   }
 
-  const roles = ['CISO', 'Informationssicherheitsbeauftragte/r (ISO)', 'Risk Owner', 'Control Owner',
-    'Datenschutzberater/in (DSB)', 'BCM-Verantwortliche/r', 'Geschäftsleitung', 'Auditor/in'];
-  for (const [i, n] of roles.entries()) await db.query(`INSERT INTO org_role (tenant_id, name, sort_order) VALUES ($1,$2,$3)`, [tenantId, n, i]);
+  const roles: [string, string][] = [['CISO', 'CISO'], ['ISO', 'Informationssicherheitsbeauftragte/r'], ['RO', 'Risk Owner'], ['CO', 'Control Owner'],
+    ['DSB', 'Datenschutzberater/in'], ['BCM', 'BCM-Verantwortliche/r'], ['GL', 'Geschäftsleitung'], ['AUD', 'Auditor/in']];
+  for (const [code, name] of roles) await db.query(`INSERT INTO org_role (tenant_id, code, name) VALUES ($1,$2,$3)`, [T, code, name]);
 
-  // Fuenf Schutzobjekt-Gruppen mit Beispielklassen und Zusatzfeldern
-  const groups: [string, string, string, unknown[], string[]][] = [
-    ['PROC', 'Prozesse', 'PRZ', [{ key: 'process_owner_unit', label: 'Verantwortliche Einheit', type: 'text' }, { key: 'rto_hours', label: 'RTO (Stunden)', type: 'number' }, { key: 'rpo_hours', label: 'RPO (Stunden)', type: 'number' }], ['Kernprozess', 'Führungsprozess', 'Unterstützungsprozess']],
-    ['INFO', 'Informationen', 'INF', [{ key: 'data_categories', label: 'Datenkategorien', type: 'text' }, { key: 'personal_data', label: 'Personendaten', type: 'bool' }, { key: 'retention', label: 'Aufbewahrung', type: 'text' }], ['Kundendaten', 'Personaldaten', 'Finanzdaten', 'Geschäftsgeheimnisse']],
-    ['APP', 'Applikationen', 'APP', [{ key: 'vendor', label: 'Hersteller', type: 'text' }, { key: 'version', label: 'Version', type: 'text' }, { key: 'hosting', label: 'Betrieb', type: 'select', options: ['On-Premises', 'SaaS', 'IaaS/PaaS', 'Hybrid'] }], ['Fachapplikation', 'Bürokommunikation', 'Webanwendung']],
-    ['SYS', 'Systeme / Services / Plattformen', 'SYS', [{ key: 'hostname', label: 'Hostname', type: 'text' }, { key: 'os', label: 'Betriebssystem', type: 'text' }, { key: 'environment', label: 'Umgebung', type: 'select', options: ['Produktion', 'Test', 'Entwicklung'] }], ['Server', 'Cloud-Service', 'Netzwerkkomponente', 'Client', 'OT-Komponente']],
-    ['INFRA', 'Infrastrukturen', 'INFRA', [{ key: 'address', label: 'Adresse', type: 'text' }, { key: 'tier', label: 'Tier / Klasse', type: 'text' }], ['Gebäude', 'Raum', 'Rechenzentrum']],
+  // Fuenf Schutzobjekt-Gruppen (feste Codes), Klassen, Zusatzfelder
+  const groups: [string, string, [string, string, string, string[]?][], string[]][] = [
+    ['process', 'Prozesse', [['process_owner_unit', 'Verantwortliche Einheit', 'text'], ['rto_hours', 'RTO (Stunden)', 'number'], ['rpo_hours', 'RPO (Stunden)', 'number']], ['Kernprozess', 'Führungsprozess', 'Unterstützungsprozess']],
+    ['information', 'Informationen', [['data_categories', 'Datenkategorien', 'text'], ['personal_data', 'Personendaten', 'boolean'], ['retention', 'Aufbewahrung', 'text']], ['Kundendaten', 'Personaldaten', 'Finanzdaten', 'Geschäftsgeheimnisse']],
+    ['application', 'Applikationen', [['vendor', 'Hersteller', 'text'], ['version', 'Version', 'text'], ['hosting', 'Betrieb', 'select', ['On-Premises', 'SaaS', 'IaaS/PaaS', 'Hybrid']]], ['Fachapplikation', 'Bürokommunikation', 'Webanwendung']],
+    ['system', 'Systeme / Services / Plattformen', [['hostname', 'Hostname', 'text'], ['os', 'Betriebssystem', 'text'], ['environment', 'Umgebung', 'select', ['Produktion', 'Test', 'Entwicklung']]], ['Server', 'Cloud-Service', 'Netzwerkkomponente', 'Client', 'OT-Komponente']],
+    ['infrastructure', 'Infrastrukturen', [['address', 'Adresse', 'text'], ['tier', 'Tier / Klasse', 'text']], ['Gebäude', 'Raum', 'Rechenzentrum']],
   ];
-  for (const [i, [code, name, prefix, fields, classes]] of groups.entries()) {
-    const g = await ins(`INSERT INTO asset_group (tenant_id, code, name, ref_prefix, field_schema, sort_order) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [tenantId, code, name, prefix, JSON.stringify(fields), i]);
-    for (const c of classes) await db.query(`INSERT INTO asset_class (tenant_id, group_id, name) VALUES ($1,$2,$3)`, [tenantId, g.id, c]);
+  const gid: Record<string, string> = {};
+  for (const [i, [code, name, fields, classes]] of groups.entries()) {
+    const g = await one(db, `INSERT INTO asset_group (tenant_id, code, name, sort_order) VALUES ($1,$2,$3,$4) RETURNING id`, [T, code, name, i + 1]);
+    gid[code] = g.id;
+    for (const [j, [key, label, type, options]] of fields.entries()) {
+      await db.query(`INSERT INTO asset_field_definition (tenant_id, asset_group_id, key, label, data_type, options, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [T, g.id, key, label, type, options ? JSON.stringify(options) : null, j]);
+    }
+    for (const c of classes) await db.query(`INSERT INTO asset_class (tenant_id, asset_group_id, name) VALUES ($1,$2,$3)`, [T, g.id, c]);
   }
 
-  const relTypes: [string, string, boolean][] = [
-    ['nutzt Information', 'wird genutzt von', true],
-    ['wird unterstützt durch', 'unterstützt', true],
-    ['wird verarbeitet in', 'verarbeitet', true],
-    ['läuft auf', 'betreibt', true],
-    ['befindet sich in', 'beherbergt', true],
-    ['ist verbunden mit', 'ist verbunden mit', false],
+  // Beziehungstypen: vom fachlichen zum tragenden Objekt; Schutzbedarf fliesst Quelle -> Ziel, Controls Ziel -> Quelle
+  const rel: [string, string, string, string, boolean][] = [
+    ['process', 'information', 'nutzt Information', 'wird genutzt von', true],
+    ['process', 'application', 'wird unterstützt durch', 'unterstützt', true],
+    ['information', 'application', 'wird verarbeitet in', 'verarbeitet', true],
+    ['application', 'system', 'läuft auf', 'betreibt', true],
+    ['system', 'system', 'hängt ab von', 'wird benötigt von', true],
+    ['system', 'infrastructure', 'befindet sich in', 'beherbergt', true],
+    ['application', 'application', 'tauscht Daten aus mit', 'tauscht Daten aus mit', false],
   ];
-  for (const [n, inv, inh] of relTypes) {
-    await db.query(`INSERT INTO asset_relation_type (tenant_id, name, inverse_name, inherits_protection) VALUES ($1,$2,$3,$4)`, [tenantId, n, inv, inh]);
+  for (const [s, t, name, rev, prop] of rel) {
+    await db.query(`INSERT INTO asset_relation_type (tenant_id, source_group_id, target_group_id, name, reverse_name, propagates_protection_need, propagates_controls) VALUES ($1,$2,$3,$4,$5,$6,$6)`,
+      [T, gid[s], gid[t], name, rev, prop]);
   }
 
   // Auswahl elementarer Gefaehrdungen (BSI IT-Grundschutz, frei verfuegbar)
   const hazards: [string, string, string][] = [
-    ['G 0.1', 'Feuer', 'Naturereignis / Umwelt'], ['G 0.2', 'Ungünstige klimatische Bedingungen', 'Naturereignis / Umwelt'],
-    ['G 0.4', 'Verschmutzung, Staub, Korrosion', 'Naturereignis / Umwelt'], ['G 0.8', 'Ausfall oder Störung der Stromversorgung', 'technisch'],
-    ['G 0.9', 'Ausfall oder Störung von Kommunikationsnetzen', 'technisch'], ['G 0.11', 'Ausfall oder Störung von Dienstleistungsunternehmen', 'organisatorisch'],
-    ['G 0.14', 'Ausspähen von Informationen (Spionage)', 'menschlich-vorsätzlich'], ['G 0.15', 'Abhören', 'menschlich-vorsätzlich'],
-    ['G 0.16', 'Diebstahl von Geräten, Datenträgern oder Dokumenten', 'menschlich-vorsätzlich'], ['G 0.18', 'Fehlplanung oder fehlende Anpassung', 'organisatorisch'],
-    ['G 0.19', 'Offenlegung schützenswerter Informationen', 'menschlich-fahrlässig'], ['G 0.20', 'Informationen oder Produkte aus unzuverlässiger Quelle', 'organisatorisch'],
-    ['G 0.21', 'Manipulation von Hard- oder Software', 'menschlich-vorsätzlich'], ['G 0.22', 'Manipulation von Informationen', 'menschlich-vorsätzlich'],
-    ['G 0.23', 'Unbefugtes Eindringen in IT-Systeme', 'menschlich-vorsätzlich'], ['G 0.25', 'Ausfall von Geräten oder Systemen', 'technisch'],
-    ['G 0.26', 'Fehlfunktion von Geräten oder Systemen', 'technisch'], ['G 0.28', 'Software-Schwachstellen oder -Fehler', 'technisch'],
-    ['G 0.29', 'Verstoss gegen Gesetze oder Regelungen', 'organisatorisch'], ['G 0.30', 'Unberechtigte Nutzung oder Administration von Geräten und Systemen', 'menschlich-vorsätzlich'],
-    ['G 0.31', 'Fehlerhafte Nutzung oder Administration von Geräten und Systemen', 'menschlich-fahrlässig'], ['G 0.32', 'Missbrauch von Berechtigungen', 'menschlich-vorsätzlich'],
-    ['G 0.33', 'Personalausfall', 'organisatorisch'], ['G 0.36', 'Identitätsdiebstahl', 'menschlich-vorsätzlich'],
-    ['G 0.39', 'Schadprogramme', 'menschlich-vorsätzlich'], ['G 0.40', 'Verhinderung von Diensten (Denial of Service)', 'menschlich-vorsätzlich'],
-    ['G 0.42', 'Social Engineering', 'menschlich-vorsätzlich'], ['G 0.43', 'Einspielen von Nachrichten', 'menschlich-vorsätzlich'],
-    ['G 0.45', 'Datenverlust', 'technisch'], ['G 0.46', 'Integritätsverlust schützenswerter Informationen', 'technisch'],
+    ['G 0.1', 'Feuer', 'natural'], ['G 0.2', 'Ungünstige klimatische Bedingungen', 'natural'], ['G 0.4', 'Verschmutzung, Staub, Korrosion', 'natural'],
+    ['G 0.8', 'Ausfall oder Störung der Stromversorgung', 'technical'], ['G 0.9', 'Ausfall oder Störung von Kommunikationsnetzen', 'technical'],
+    ['G 0.11', 'Ausfall oder Störung von Dienstleistungsunternehmen', 'organizational'], ['G 0.14', 'Ausspähen von Informationen (Spionage)', 'human_deliberate'],
+    ['G 0.15', 'Abhören', 'human_deliberate'], ['G 0.16', 'Diebstahl von Geräten, Datenträgern oder Dokumenten', 'human_deliberate'],
+    ['G 0.18', 'Fehlplanung oder fehlende Anpassung', 'organizational'], ['G 0.19', 'Offenlegung schützenswerter Informationen', 'human_negligent'],
+    ['G 0.20', 'Informationen oder Produkte aus unzuverlässiger Quelle', 'organizational'], ['G 0.21', 'Manipulation von Hard- oder Software', 'human_deliberate'],
+    ['G 0.22', 'Manipulation von Informationen', 'human_deliberate'], ['G 0.23', 'Unbefugtes Eindringen in IT-Systeme', 'human_deliberate'],
+    ['G 0.25', 'Ausfall von Geräten oder Systemen', 'technical'], ['G 0.26', 'Fehlfunktion von Geräten oder Systemen', 'technical'],
+    ['G 0.28', 'Software-Schwachstellen oder -Fehler', 'technical'], ['G 0.29', 'Verstoss gegen Gesetze oder Regelungen', 'organizational'],
+    ['G 0.30', 'Unberechtigte Nutzung oder Administration von Geräten und Systemen', 'human_deliberate'],
+    ['G 0.31', 'Fehlerhafte Nutzung oder Administration von Geräten und Systemen', 'human_negligent'], ['G 0.32', 'Missbrauch von Berechtigungen', 'human_deliberate'],
+    ['G 0.33', 'Personalausfall', 'organizational'], ['G 0.36', 'Identitätsdiebstahl', 'human_deliberate'], ['G 0.39', 'Schadprogramme', 'human_deliberate'],
+    ['G 0.40', 'Verhinderung von Diensten (Denial of Service)', 'human_deliberate'], ['G 0.42', 'Social Engineering', 'human_deliberate'],
+    ['G 0.43', 'Einspielen von Nachrichten', 'human_deliberate'], ['G 0.45', 'Datenverlust', 'technical'], ['G 0.46', 'Integritätsverlust schützenswerter Informationen', 'technical'],
   ];
   for (const [code, name, cat] of hazards) {
-    await db.query(`INSERT INTO hazard (tenant_id, code, name, category, source) VALUES ($1,$2,$3,$4,'BSI Elementare Gefährdungen')`, [tenantId, code, name, cat]);
+    await db.query(`INSERT INTO hazard (tenant_id, code, name, category, source) VALUES ($1,$2,$3,$4,'BSI Elementare Gefährdungen')`, [T, code, name, cat]);
   }
 
-  const scenarios: [string, string, string][] = [
-    ['SZ-01', 'Ransomware-Angriff über Phishing', 'Angreifer verschaffen sich über eine Phishing-Mail Zugang, verschlüsseln Systeme und drohen mit der Veröffentlichung von Daten.'],
-    ['SZ-02', 'Ausfall eines kritischen Cloud- oder IT-Dienstleisters', 'Ein Dienstleister fällt längere Zeit aus, Geschäftsprozesse stehen still.'],
-    ['SZ-03', 'Datenabfluss durch Innentäter', 'Eine berechtigte Person entwendet vertrauliche Informationen.'],
-    ['SZ-04', 'Kompromittierung über die Lieferkette', 'Ein Lieferant oder eine Software-Aktualisierung bringt Schadcode in die eigene Umgebung.'],
-    ['SZ-05', 'Ausnutzung einer ungepatchten Schwachstelle', 'Eine öffentlich bekannte Schwachstelle in einem exponierten System wird aktiv ausgenutzt.'],
-    ['SZ-06', 'Übernahme privilegierter Konten', 'Zugangsdaten von Administratoren werden gestohlen und missbraucht.'],
-    ['SZ-07', 'Ausfall des Rechenzentrums', 'Brand, Wasser oder Stromausfall legen das Rechenzentrum lahm.'],
-    ['SZ-08', 'Fehlkonfiguration in der Cloud', 'Daten werden durch eine fehlerhafte Freigabe öffentlich zugänglich.'],
-    ['SZ-09', 'Störung der Betriebstechnik (OT)', 'Ein Angriff oder Fehler beeinträchtigt die Steuerung von Produktions- oder Versorgungsanlagen.'],
-    ['SZ-10', 'Unbeabsichtigte Offenlegung von Personendaten', 'Personendaten werden fehlgeleitet oder unberechtigt zugänglich gemacht.'],
+  const scenarios: [string, string][] = [
+    ['Ransomware-Angriff über Phishing', 'Angreifer verschaffen sich über eine Phishing-Mail Zugang, verschlüsseln Systeme und drohen mit der Veröffentlichung von Daten.'],
+    ['Ausfall eines kritischen Cloud- oder IT-Dienstleisters', 'Ein Dienstleister fällt längere Zeit aus, Geschäftsprozesse stehen still.'],
+    ['Datenabfluss durch Innentäter', 'Eine berechtigte Person entwendet vertrauliche Informationen.'],
+    ['Kompromittierung über die Lieferkette', 'Ein Lieferant oder eine Software-Aktualisierung bringt Schadcode in die eigene Umgebung.'],
+    ['Ausnutzung einer ungepatchten Schwachstelle', 'Eine öffentlich bekannte Schwachstelle in einem exponierten System wird aktiv ausgenutzt.'],
+    ['Übernahme privilegierter Konten', 'Zugangsdaten von Administratoren werden gestohlen und missbraucht.'],
+    ['Ausfall des Rechenzentrums', 'Brand, Wasser oder Stromausfall legen das Rechenzentrum lahm.'],
+    ['Fehlkonfiguration in der Cloud', 'Daten werden durch eine fehlerhafte Freigabe öffentlich zugänglich.'],
+    ['Störung der Betriebstechnik (OT)', 'Ein Angriff oder Fehler beeinträchtigt die Steuerung von Produktions- oder Versorgungsanlagen.'],
+    ['Unbeabsichtigte Offenlegung von Personendaten', 'Personendaten werden fehlgeleitet oder unberechtigt zugänglich gemacht.'],
   ];
-  for (const [code, name, desc] of scenarios) {
-    await db.query(`INSERT INTO scenario_template (tenant_id, code, name, description) VALUES ($1,$2,$3,$4)`, [tenantId, code, name, desc]);
-  }
-
-  await db.query(`INSERT INTO company_profile (tenant_id) VALUES ($1)`, [tenantId]);
+  for (const [name, desc] of scenarios) await db.query(`INSERT INTO scenario_template (tenant_id, name, description) VALUES ($1,$2,$3)`, [T, name, desc]);
+  return le.id as string;
 }
 
 /** Beispieldaten, damit der Prototyp sofort etwas zeigt. */
-async function seedDemo(db: Db, tenantId: string) {
-  const one = async (sql: string, params: unknown[]) => (await db.query(sql, params)).rows[0];
-  const holding = await one(`INSERT INTO legal_entity (tenant_id, name, short_name, is_group_holding, group_importance, industry) VALUES ($1,'Muster Holding AG','Holding',true,3,'Energie') RETURNING id`, [tenantId]);
-  const netz = await one(`INSERT INTO legal_entity (tenant_id, name, short_name, parent_id, group_importance, industry) VALUES ($1,'Muster Netz AG','Netz',$2,3,'Energie (OT)') RETURNING id`, [tenantId, holding.id]);
-  const it = await one(`INSERT INTO legal_entity (tenant_id, name, short_name, parent_id, group_importance, industry) VALUES ($1,'Muster Informatik AG','Informatik',$2,2,'IT-Dienstleister') RETURNING id`, [tenantId, holding.id]);
-
-  const person = async (name: string, title: string, le: string) =>
-    (await one(`INSERT INTO person (tenant_id, name, job_title, legal_entity_id) VALUES ($1,$2,$3,$4) RETURNING id`, [tenantId, name, title, le])).id as string;
-  const ciso = await person('Anna Keller', 'CISO Gruppe', holding.id);
-  const cio = await person('Marco Brunner', 'Leiter Informatik', it.id);
-  const ops = await person('Sandra Meier', 'Leiterin Netzbetrieb', netz.id);
-  const roleId = async (n: string) => (await one(`SELECT id FROM org_role WHERE name = $1`, [n])).id;
-  await db.query(`INSERT INTO person_role (tenant_id, person_id, org_role_id) VALUES ($1,$2,$3)`, [tenantId, ciso, await roleId('CISO')]);
-  await db.query(`INSERT INTO person_role (tenant_id, person_id, org_role_id, legal_entity_id) VALUES ($1,$2,$3,$4)`, [tenantId, cio, await roleId('Risk Owner'), it.id]);
-  await db.query(`INSERT INTO person_role (tenant_id, person_id, org_role_id, legal_entity_id) VALUES ($1,$2,$3,$4)`, [tenantId, ops, await roleId('Risk Owner'), netz.id]);
-
-  const grp = async (code: string) => (await one(`SELECT id, ref_prefix FROM asset_group WHERE code = $1`, [code]));
-  const cls = async (name: string) => (await one(`SELECT id FROM asset_class WHERE name = $1`, [name])).id;
-  const asset = async (g: string, c: string, name: string, le: string, owner: string, desc: string) => {
-    const gr = await grp(g);
-    return (await one(`INSERT INTO asset (tenant_id, legal_entity_id, ref_code, name, description, group_id, class_id, owner_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [tenantId, le, await nextRef(db, tenantId, gr.ref_prefix), name, desc, gr.id, await cls(c), owner])).id as string;
-  };
-  const pAbr = await asset('PROC', 'Kernprozess', 'Energieabrechnung', netz.id, ops, 'Abrechnung von Netznutzung und Energie an Endkunden');
-  const iKd = await asset('INFO', 'Kundendaten', 'Kundenstammdaten und Verbrauchsdaten', netz.id, ops, 'Adressen, Zählerstände, Lastgänge');
-  const aErp = await asset('APP', 'Fachapplikation', 'Abrechnungssystem (ERP)', it.id, cio, 'Zentrales ERP mit Abrechnungsmodul');
-  const sDb = await asset('SYS', 'Server', 'Datenbank-Cluster Produktion', it.id, cio, 'PostgreSQL-Cluster für ERP');
-  const rz = await asset('INFRA', 'Rechenzentrum', 'Rechenzentrum Nord', it.id, cio, 'Primärer Standort');
-
-  const dim = async (code: string) => (await one(`SELECT id FROM classification_dimension WHERE code = $1`, [code])).id;
-  const cls2 = async (a: string, code: string, v: number, why: string) =>
-    db.query(`INSERT INTO asset_classification (tenant_id, asset_id, dimension_id, level_value, rationale) VALUES ($1,$2,$3,$4,$5)`, [tenantId, a, await dim(code), v, why]);
-  await cls2(pAbr, 'A', 3, 'Abrechnung muss innert 3 Tagen wieder laufen');
-  await cls2(iKd, 'C', 3, 'Personendaten, teilweise besonders schützenswert (Verbrauchsprofile)');
-  await cls2(iKd, 'DS', 4, 'Rückschlüsse auf Lebensgewohnheiten möglich');
-  await cls2(iKd, 'I', 3, 'Falsche Zählerstände führen zu Fehlabrechnungen');
-  await cls2(aErp, 'A', 2, 'Eigenbewertung Applikation');
-
-  const rel = async (s: string, t: string, type: string) => db.query(
-    `INSERT INTO asset_relation (tenant_id, source_asset_id, target_asset_id, relation_type_id) VALUES ($1,$2,$3,(SELECT id FROM asset_relation_type WHERE name = $4))`, [tenantId, s, t, type]);
-  await rel(pAbr, iKd, 'nutzt Information');
-  await rel(pAbr, aErp, 'wird unterstützt durch');
-  await rel(iKd, aErp, 'wird verarbeitet in');
-  await rel(aErp, sDb, 'läuft auf');
-  await rel(sDb, rz, 'befindet sich in');
-
-  const control = async (name: string, desc: string, type: string, nature: string, status: string, crit: string) =>
-    (await one(`INSERT INTO control (tenant_id, ref_code, name, description, control_type, nature, owner_id, implementation_status, acceptance_criteria) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [tenantId, await nextRef(db, tenantId, 'CTL'), name, desc, type, nature, cio, status, crit])).id as string;
-  const cMfa = await control('Mehrfaktor-Authentisierung', 'MFA für alle Fernzugriffe und privilegierten Konten', 'präventiv', 'technisch', 'teilweise', 'MFA aktiv für 100 % der Admin-Konten und Fernzugriffe');
-  const cBak = await control('Offline-Datensicherung', 'Tägliche, unveränderliche Sicherung mit Wiederherstellungstest', 'korrektiv', 'technisch', 'umgesetzt', 'Wiederherstellungstest mindestens jährlich erfolgreich');
-  const cAw = await control('Phishing-Awareness', 'Schulung und simulierte Phishing-Kampagnen', 'präventiv', 'personell', 'umgesetzt', 'Klickrate unter 5 %, Melderate über 50 %');
-  await db.query(`INSERT INTO control_implementation (tenant_id, control_id, asset_id, status, fulfillment_pct) VALUES ($1,$2,$3,'teilweise',60),($1,$4,$3,'umgesetzt',90),($1,$2,$5,'teilweise',50)`, [tenantId, cMfa, aErp, cBak, sDb]);
-
-  const tpl = await one(`SELECT id FROM scenario_template WHERE code = 'SZ-01'`, []);
-  const risk = await one(`INSERT INTO risk (tenant_id, legal_entity_id, ref_code, title, scenario_template_id, description, risk_owner_id, status, treatment_option) VALUES ($1,$2,$3,$4,$5,$6,$7,'In Bewertung','mindern') RETURNING id`,
-    [tenantId, netz.id, await nextRef(db, tenantId, 'RSK'), 'Ransomware legt Energieabrechnung lahm', tpl.id,
-      'Über eine Phishing-Mail an Mitarbeitende der Muster Netz AG gelangt Schadsoftware ins Netz. Die Angreifer verschlüsseln das Abrechnungssystem und die Datenbank und drohen, Kunden- und Verbrauchsdaten zu veröffentlichen. Die Abrechnung an rund 60 000 Endkunden fällt mehrere Wochen aus.', ops]);
-  for (const a of [pAbr, iKd, aErp, sDb]) await db.query(`INSERT INTO risk_asset (tenant_id, risk_id, asset_id) VALUES ($1,$2,$3)`, [tenantId, risk.id, a]);
-  for (const code of ['G 0.39', 'G 0.42', 'G 0.28']) {
-    await db.query(`INSERT INTO risk_hazard (tenant_id, risk_id, hazard_id, relevance) VALUES ($1,$2,(SELECT id FROM hazard WHERE code = $3),'hoch')`, [tenantId, risk.id, code]);
+async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: string) {
+  const netz = await one(db, `INSERT INTO legal_entity (tenant_id, name, parent_id, group_importance, country) VALUES ($1,'Muster Netz AG',$2,3,'CH') RETURNING id`, [T, holdingId]);
+  const it = await one(db, `INSERT INTO legal_entity (tenant_id, name, parent_id, group_importance, country) VALUES ($1,'Muster Informatik AG',$2,2,'CH') RETURNING id`, [T, holdingId]);
+  await db.query(`UPDATE company_profile SET industry='Energieversorgung (Netz, Vertrieb)', size='ca. 450 Mitarbeitende, 3 Gesellschaften',
+    regulatory_context='DSG, StromVG/StromVV, IKT-Minimalstandard, ISO/IEC 27001', technology_landscape='Microsoft 365, SAP IS-U, OT-Leitsystem, eigenes Rechenzentrum' WHERE legal_entity_id=$1`, [holdingId]);
+  for (const [id, ind] of [[netz.id, 'Netzbetrieb Strom (OT)'], [it.id, 'Interner IT-Dienstleister']]) {
+    await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id, industry) VALUES ($1,$2,$3)`, [T, id, ind]);
   }
-  const imp = async (name: string, v: number, d: string) => db.query(
-    `INSERT INTO risk_impact (tenant_id, risk_id, impact_category_id, level_value, description) VALUES ($1,$2,(SELECT id FROM impact_category WHERE name = $3),$4,$5)`, [tenantId, risk.id, name, v, d]);
-  await imp('Operativ', 4, 'Abrechnung über Wochen nicht möglich');
-  await imp('Datenschutz / Privacy', 3, 'Veröffentlichung von Verbrauchsdaten');
-  await imp('Reputation', 3, 'Medienberichte, Vertrauensverlust bei Kunden');
-  await imp('Rechtlich / Compliance', 3, 'Meldepflicht an EDÖB und BACS');
-  await db.query(`INSERT INTO risk_control (tenant_id, risk_id, control_id, effect, reduction) VALUES ($1,$2,$3,'likelihood',1),($1,$2,$4,'impact',1),($1,$2,$5,'likelihood',1)`, [tenantId, risk.id, cMfa, cBak, cAw]);
-  // Historie: Bewertung aus der Analyse 2024 und aktuelle Brutto-Bewertung
-  await db.query(`INSERT INTO risk_assessment (tenant_id, risk_id, kind, likelihood, impact, score, level_label, level_color, rationale, assessed_by, assessed_at)
-    VALUES ($1,$2,'gross',3,4,12,'sehr hoch','#e03131','Risikoanalyse 2024','Anna Keller', now() - interval '2 years'),
-           ($1,$2,'net',3,3,9,'hoch','#f76707','Risikoanalyse 2024','Anna Keller', now() - interval '2 years'),
-           ($1,$2,'gross',4,4,16,'sehr hoch','#e03131','Bedrohungslage verschärft (Angriffe auf Energieversorger)','Anna Keller', now())`, [tenantId, risk.id]);
+  const user = async (name: string, email: string) => (await one(db, `INSERT INTO app_user (tenant_id, email, display_name) VALUES ($1,$2,$3) RETURNING id`, [T, email, name])).id as string;
+  const ciso = adminUserId;
+  const cio = await user('Marco Brunner', 'marco.brunner@muster.example');
+  const ops = await user('Sandra Meier', 'sandra.meier@muster.example');
+  const role = async (code: string) => (await one(db, `SELECT id FROM org_role WHERE code = $1`, [code])).id;
+  await db.query(`INSERT INTO org_role_assignment (tenant_id, org_role_id, user_id) VALUES ($1,$2,$3)`, [T, await role('CISO'), ciso]);
+  await db.query(`INSERT INTO org_role_assignment (tenant_id, org_role_id, user_id, legal_entity_id) VALUES ($1,$2,$3,$4)`, [T, await role('RO'), cio, it.id]);
+  await db.query(`INSERT INTO org_role_assignment (tenant_id, org_role_id, user_id, legal_entity_id) VALUES ($1,$2,$3,$4)`, [T, await role('RO'), ops, netz.id]);
 
-  await db.query(`INSERT INTO measure (tenant_id, legal_entity_id, ref_code, title, description, responsible_id, due_date, priority, status, progress_pct, risk_id, control_id)
-    VALUES ($1,$2,$3,'MFA für alle Admin-Konten ausrollen','Restliche 40 % der privilegierten Konten auf MFA umstellen',$4, current_date + 60,'hoch','in Arbeit',40,$5,$6)`,
-    [tenantId, netz.id, await nextRef(db, tenantId, 'MSN'), cio, risk.id, cMfa]);
+  const grp = async (code: string) => (await one(db, `SELECT id FROM asset_group WHERE code = $1`, [code])).id;
+  const cls = async (name: string) => (await one(db, `SELECT id FROM asset_class WHERE name = $1`, [name])).id;
+  const PREFIX: Record<string, string> = { process: 'PRZ', information: 'INF', application: 'APP', system: 'SYS', infrastructure: 'INFRA' };
+  const asset = async (g: string, c: string, name: string, le: string, owner: string, desc: string, custom: Row = {}) =>
+    (await one(db, `INSERT INTO asset (tenant_id, legal_entity_id, ref_code, asset_group_id, asset_class_id, name, description, owner_id, custom_fields) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [T, le, await nextRef(db, T, PREFIX[g]), await grp(g), await cls(c), name, desc, owner, JSON.stringify(custom)])).id as string;
+  const pAbr = await asset('process', 'Kernprozess', 'Energieabrechnung', netz.id, ops, 'Abrechnung von Netznutzung und Energie an Endkunden', { rto_hours: 72 });
+  const iKd = await asset('information', 'Kundendaten', 'Kundenstammdaten und Verbrauchsdaten', netz.id, ops, 'Adressen, Zählerstände, Lastgänge', { personal_data: true });
+  const aErp = await asset('application', 'Fachapplikation', 'Abrechnungssystem (ERP)', it.id, cio, 'Zentrales ERP mit Abrechnungsmodul', { vendor: 'SAP', hosting: 'On-Premises' });
+  const sDb = await asset('system', 'Server', 'Datenbank-Cluster Produktion', it.id, cio, 'Datenbank-Cluster für das ERP', { environment: 'Produktion' });
+  const rz = await asset('infrastructure', 'Rechenzentrum', 'Rechenzentrum Nord', it.id, cio, 'Primärer Standort');
+
+  const lvl = async (dimCode: string, v: number) => (await one(db, `SELECT sl.id FROM classification_dimension d JOIN scale_level sl ON sl.scale_id = d.scale_id AND sl.value = $2 WHERE d.code = $1`, [dimCode, v])).id;
+  const dim = async (code: string) => (await one(db, `SELECT id FROM classification_dimension WHERE code = $1`, [code])).id;
+  const classify = async (a: string, code: string, v: number) =>
+    db.query(`INSERT INTO asset_classification (tenant_id, asset_id, dimension_id, own_level_id) VALUES ($1,$2,$3,$4)`, [T, a, await dim(code), await lvl(code, v)]);
+  await classify(pAbr, 'A', 3);
+  await classify(iKd, 'C', 3); await classify(iKd, 'DS', 4); await classify(iKd, 'I', 3);
+  await classify(aErp, 'A', 2);
+
+  const relate = async (s: string, t: string, name: string) => db.query(
+    `INSERT INTO asset_relation (tenant_id, source_asset_id, target_asset_id, relation_type_id) VALUES ($1,$2,$3,(SELECT id FROM asset_relation_type WHERE name = $4))`, [T, s, t, name]);
+  await relate(pAbr, iKd, 'nutzt Information');
+  await relate(pAbr, aErp, 'wird unterstützt durch');
+  await relate(iKd, aErp, 'wird verarbeitet in');
+  await relate(aErp, sDb, 'läuft auf');
+  await relate(sDb, rz, 'befindet sich in');
+
+  const control = async (name: string, desc: string, type: string, nature: string, status: string, crit: string) => {
+    const c = await one(db, `INSERT INTO control (tenant_id, ref_code, name, description, control_type, nature, owner_id, implementation_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [T, await nextRef(db, T, 'CTL'), name, desc, type, nature, cio, status]);
+    await db.query(`INSERT INTO acceptance_criterion (tenant_id, control_id, text, verification_method) VALUES ($1,$2,$3,'technical_test')`, [T, c.id, crit]);
+    return c.id as string;
+  };
+  const cMfa = await control('Mehrfaktor-Authentisierung', 'MFA für alle Fernzugriffe und privilegierten Konten', 'preventive', 'technical', 'partial', 'MFA aktiv für 100 % der Admin-Konten und Fernzugriffe');
+  const cBak = await control('Offline-Datensicherung', 'Tägliche, unveränderliche Sicherung mit Wiederherstellungstest', 'corrective', 'technical', 'implemented', 'Wiederherstellungstest mindestens jährlich erfolgreich');
+  const cAw = await control('Phishing-Awareness', 'Schulung und simulierte Phishing-Kampagnen', 'preventive', 'people', 'implemented', 'Klickrate unter 5 %, Melderate über 50 %');
+  await db.query(`INSERT INTO control_implementation (tenant_id, control_id, asset_id, status, fulfillment_pct) VALUES ($1,$2,$3,'partial',60),($1,$4,$3,'implemented',90),($1,$2,$5,'partial',50),($1,$6,$7,'implemented',100)`,
+    [T, cMfa, aErp, cBak, sDb, cAw, pAbr]);
+
+  const rmodel = await one(db, `SELECT id FROM risk_model WHERE status = 'active' LIMIT 1`, []);
+  const a24 = await one(db, `INSERT INTO risk_analysis (tenant_id, legal_entity_id, name, period_start, period_end, risk_model_id, status, frozen, approved_by, approved_at)
+    VALUES ($1,$2,'Risikoanalyse 2024','2024-01-01','2024-12-31',$3,'approved',true,$4,'2024-12-15') RETURNING id`, [T, netz.id, rmodel.id, ciso]);
+  const a26 = await one(db, `INSERT INTO risk_analysis (tenant_id, legal_entity_id, name, period_start, period_end, risk_model_id, status)
+    VALUES ($1,$2,'Risikoanalyse 2026','2026-01-01','2026-12-31',$3,'in_progress') RETURNING id`, [T, netz.id, rmodel.id]);
+
+  const tpl = await one(db, `SELECT id FROM scenario_template WHERE name LIKE 'Ransomware%'`, []);
+  const risk = await one(db, `INSERT INTO risk (tenant_id, legal_entity_id, ref_code, title, scenario_template_id, scenario_text, risk_owner_id, status, treatment_option) VALUES ($1,$2,$3,$4,$5,$6,$7,'assessed','mitigate') RETURNING id`,
+    [T, netz.id, await nextRef(db, T, 'RSK'), 'Ransomware legt Energieabrechnung lahm', tpl.id,
+      'Über eine Phishing-Mail an Mitarbeitende der Muster Netz AG gelangt Schadsoftware ins Netz. Die Angreifer verschlüsseln das Abrechnungssystem und die Datenbank und drohen, Kunden- und Verbrauchsdaten zu veröffentlichen. Die Abrechnung an rund 60 000 Endkunden fällt mehrere Wochen aus.', ops]);
+  for (const a of [pAbr, iKd, aErp, sDb]) await db.query(`INSERT INTO risk_asset (tenant_id, risk_id, asset_id) VALUES ($1,$2,$3)`, [T, risk.id, a]);
+  for (const code of ['G 0.39', 'G 0.42', 'G 0.28']) {
+    await db.query(`INSERT INTO risk_hazard (tenant_id, risk_id, hazard_id, relevance) VALUES ($1,$2,(SELECT id FROM hazard WHERE code = $3),'high')`, [T, risk.id, code]);
+  }
+  await db.query(`INSERT INTO risk_control (tenant_id, risk_id, control_id, effect, expected_reduction) VALUES ($1,$2,$3,'likelihood',1),($1,$2,$4,'impact',1),($1,$2,$5,'likelihood',1)`, [T, risk.id, cMfa, cBak, cAw]);
+
+  const L = async (v: number) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.likelihood_scale_id AND sl.value = $1 WHERE m.status='active'`, [v])).id;
+  const I = async (v: number) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.impact_scale_id AND sl.value = $1 WHERE m.status='active'`, [v])).id;
+  const assess = async (analysis: string, type: string, l: number, i: number, level: string, why: string, at: string) =>
+    (await one(db, `INSERT INTO risk_assessment (tenant_id, risk_id, risk_analysis_id, type, likelihood_level_id, impact_level_id, score, risk_level, rationale, assessed_by, assessed_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [T, risk.id, analysis, type, await L(l), await I(i), l * i, level, why, ciso, at])).id as string;
+  await assess(a24.id, 'gross', 3, 4, 'sehr hoch', 'Risikoanalyse 2024', '2024-11-20');
+  await assess(a24.id, 'net', 3, 3, 'hoch', 'Risikoanalyse 2024', '2024-11-20');
+  const g26 = await assess(a26.id, 'gross', 4, 4, 'sehr hoch', 'Bedrohungslage verschärft (Angriffe auf Energieversorger)', new Date().toISOString());
+  const imp = async (code: string, v: number, d: string) => db.query(
+    `INSERT INTO risk_impact (tenant_id, risk_assessment_id, impact_category_id, level_id, description) VALUES ($1,$2,(SELECT id FROM impact_category WHERE code = $3),$4,$5)`, [T, g26, code, await I(v), d]);
+  await imp('operational', 4, 'Abrechnung über Wochen nicht möglich');
+  await imp('privacy', 3, 'Veröffentlichung von Verbrauchsdaten');
+  await imp('reputation', 3, 'Medienberichte, Vertrauensverlust bei Kunden');
+  await imp('legal', 3, 'Meldepflicht an EDÖB und BACS');
+
+  const m = await one(db, `INSERT INTO measure (tenant_id, legal_entity_id, ref_code, title, description, type, responsible_id, due_date, priority, status, progress_pct)
+    VALUES ($1,$2,$3,'MFA für alle Admin-Konten ausrollen','Restliche 40 % der privilegierten Konten auf MFA umstellen','improvement',$4, current_date + 60, 1,'in_progress',40) RETURNING id`,
+    [T, netz.id, await nextRef(db, T, 'MSN'), cio]);
+  await db.query(`INSERT INTO risk_measure (tenant_id, risk_id, measure_id) VALUES ($1,$2,$3)`, [T, risk.id, m.id]);
+  await db.query(`INSERT INTO control_measure (tenant_id, control_id, measure_id) VALUES ($1,$2,$3)`, [T, cMfa, m.id]);
 }
 
-/** Erststart: Admin-Konto und Demo-Mandant anlegen, falls noch keine Mandanten existieren. */
+/** Neuen Mandanten mit Stammdaten und erstem Benutzer anlegen. */
+export async function createTenant(name: string, admin: { email: string; displayName: string; passwordHash: string }, demo = false) {
+  const slug = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).slice(2, 6);
+  const t = await withAdmin(async (db) => (await db.query(`INSERT INTO tenant (name, slug) VALUES ($1,$2) RETURNING id`, [name, slug])).rows[0]);
+  const userId = await withTenant(t.id, async (db) => {
+    const u = await one(db, `INSERT INTO app_user (tenant_id, email, display_name) VALUES ($1,$2,$3) RETURNING id`, [t.id, admin.email.toLowerCase(), admin.displayName]);
+    const holding = await seedTenantDefaults(db, t.id, demo ? 'Muster Holding AG' : name);
+    if (demo) await seedDemo(db, t.id, holding, u.id);
+    return u.id as string;
+  });
+  await withAdmin(async (db) => {
+    await db.query(`INSERT INTO local_credential (user_id, password_hash) VALUES ($1,$2)`, [userId, admin.passwordHash]);
+    await db.query(`INSERT INTO role_assignment (tenant_id, user_id, role_id) VALUES ($1,$2,(SELECT id FROM role WHERE name = 'admin' AND tenant_id IS NULL))`, [t.id, userId]);
+  });
+  return { tenantId: t.id as string, userId };
+}
+
+/** Erststart: Mandant mit Admin-Konto anlegen, falls noch keiner existiert. */
 export async function bootstrap() {
-  const created = await withAdmin(async (db) => {
-    const n = (await db.query('SELECT count(*)::int AS n FROM tenant')).rows[0].n;
-    if (n > 0) return null;
-    const user = (await db.query(
-      `INSERT INTO app_user (email, display_name, password_hash) VALUES ($1, 'Administrator', $2)
-       ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`,
-      [config.adminEmail.toLowerCase(), await hashPassword(config.adminPassword)])).rows[0];
-    const t = (await db.query(`INSERT INTO tenant (name, slug) VALUES ($1, $2) RETURNING id`,
-      [config.demoData ? 'Muster Gruppe (Demo)' : 'Mein Unternehmen', config.demoData ? 'demo' : 'default'])).rows[0];
-    await db.query(`INSERT INTO user_tenant (user_id, tenant_id, role) VALUES ($1,$2,'admin')`, [user.id, t.id]);
-    return t.id as string;
-  });
-  if (!created) return;
-  await withTenant(created, async (db) => {
-    await seedTenantDefaults(db, created);
-    if (config.demoData) await seedDemo(db, created);
-  });
+  const n = await withAdmin(async (db) => (await db.query('SELECT count(*)::int AS n FROM tenant')).rows[0].n);
+  if (n > 0) return;
+  await createTenant(config.demoData ? 'Muster Gruppe (Demo)' : 'Mein Unternehmen',
+    { email: config.adminEmail, displayName: config.demoData ? 'Anna Keller (CISO)' : 'Administrator', passwordHash: await hashPassword(config.adminPassword) }, config.demoData);
   console.log(`Erststart: Mandant angelegt, Login ${config.adminEmail}`);
 }

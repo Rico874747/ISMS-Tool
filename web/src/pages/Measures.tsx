@@ -8,7 +8,7 @@ export function Measures() {
   return (
     <Stack>
       <Title order={2}>Massnahmen</Title>
-      <CrudPage key={leQuery} entity="measure" query={leQuery} fields={F.measure} fixed={{ legal_entity_id: le, status: 'offen', priority: 'mittel' }}
+      <CrudPage key={leQuery} entity="measure" query={leQuery} fields={F.measure} fixed={{ legal_entity_id: le, status: 'open', priority: '2' }}
         description="Massnahmen aus Risiken, Controls, Audits und Interviews mit Verantwortlichen und Terminen" />
     </Stack>
   );

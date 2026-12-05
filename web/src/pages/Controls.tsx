@@ -6,7 +6,7 @@ import { useApi } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
-import { F } from '../defs';
+import { F, label } from '../defs';
 
 export function Controls() {
   const { canWrite } = useApp();
@@ -30,7 +30,7 @@ export function Controls() {
               <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/controls/${c.id}`)}>
                 <Table.Td><Text size="sm" ff="monospace">{c.ref_code}</Text></Table.Td>
                 <Table.Td><Text size="sm" fw={500}>{c.name}</Text></Table.Td>
-                <Table.Td><Text size="xs">{[c.control_type, c.nature].filter(Boolean).join(', ')}</Text></Table.Td>
+                <Table.Td><Text size="xs">{[label('control_type', c.control_type), label('control_nature', c.nature)].filter(Boolean).join(', ')}</Text></Table.Td>
                 <Table.Td><Text size="sm">{c.owner_name}</Text></Table.Td>
                 <Table.Td><StatusBadge status={c.implementation_status} /></Table.Td>
                 <Table.Td><Text size="xs" ff="monospace">{c.requirement_codes}</Text></Table.Td>
@@ -43,7 +43,7 @@ export function Controls() {
         </Table>
       </Paper>
       <EntityModal entity="control" fields={F.control} opened={creating} onClose={() => setCreating(false)} title="Neues Control"
-        initial={{ implementation_status: 'geplant' }} onSaved={(row) => nav(`/controls/${row.id}`)} />
+        initial={{ implementation_status: 'planned' }} onSaved={(row) => nav(`/controls/${row.id}`)} />
     </Stack>
   );
 }

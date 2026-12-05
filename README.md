@@ -13,7 +13,7 @@ Webbasiertes Informationssicherheits-Managementsystem für CISOs nach ISO/IEC 27
 | Schutzobjekte | Fünf Gruppen (Prozesse, Informationen, Applikationen, Systeme/Services/Plattformen, Infrastrukturen), Verknüpfungen, Vererbung des Schutzbedarfs nach dem Maximumprinzip, Anzeige mitwirkender Controls tragender Objekte |
 | Risiken | Szenariobasiert: Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie (qualitativ), Controls mit Wirkung auf Wahrscheinlichkeit oder Auswirkung, Bewertung brutto/netto/Ziel mit Verlauf, rechnerischer Netto-Vorschlag, Restrisiko-Akzeptanz, Matrix und Mehrjahrestrend |
 | Controls | Eigene Controls, Umsetzung und Erfüllungsgrad je Schutzobjekt, Akzeptanzkriterien, Mapping auf Normanforderungen, Ausrollen auf viele Schutzobjekte |
-| Kataloge und SoA | Excel-Import mit Vorlage und Probelauf (ISO 27001 Anhang A / 27002, auch für DORA, FINMA, DSG usw.), wiederholbarer Import ohne Dubletten, SoA je Gesellschaft, SoA-Export als Excel, Controls aus Katalog erzeugen |
+| Kataloge und SoA | Import mit Probelauf: eigene Excel-Vorlage, Massnahmen-Importvorlage des Kunden (Kapitel, Einträge, Attribute, Rollen/RACI) und JSON; Kataloge versioniert und je Mandant (lizenzierte Normtexte), wiederholbarer Import ohne Dubletten, SoA je Gesellschaft mit abgeleitetem Umsetzungsstand, SoA-Export als Excel, Controls aus Katalog erzeugen |
 | Massnahmen | Mit Verantwortlichen, Terminen, Priorität, Fortschritt, Bezug zu Risiko, Control, Schutzobjekt |
 | KI | Modellneutrale Schnittstelle (Anthropic Claude oder OpenAI-kompatibel, z.B. lokales Ollama), strukturierte JSON-Antworten, Vorschläge für Szenariotext, Gefährdungen, Auswirkungen und Controls, jeder Vorschlag wird von einer Person übernommen oder verworfen, Protokoll jedes Aufrufs |
 | Nachvollziehbarkeit | Audit-Trail jeder Änderung mit alt/neu, logisches Löschen (Archivieren) |
@@ -26,7 +26,8 @@ Browser ──> app (Node.js 22, Fastify, TypeScript)  ──> db (PostgreSQL 17
             └─ /          React-Oberfläche (Mantine)
 ```
 
-- **server/** Fastify-API. `migrations/` enthält das SQL-Schema; Migrationen laufen beim Start automatisch. Jede Anfrage läuft in einer Transaktion mit der Datenbankrolle `isms_app` und `app.tenant_id`, die Row-Level-Security trennt die Mandanten.
+- **server/** Fastify-API. `migrations/001_isms_mvp_schema.sql` ist das freigegebene Datenmodell v1.0 (Schema `isms`), `002_prototyp.sql` ergänzt Login-Daten und Nummernkreise. Migrationen laufen beim Start automatisch. Jede Anfrage läuft in einer Transaktion mit der Datenbankrolle `isms_app`, `app.tenant_id` und `app.user_id`; die Row-Level-Security trennt die Mandanten, ein Trigger schreibt den Audit-Trail.
+- **docs/schema/** Beschreibung und Testskript des Datenmodells.
 - **web/** React + Vite + Mantine.
 - **server/src/ai/** KI-Adapter (`providers.ts`) und Anwendungsfälle (`routes.ts`).
 - **vorlagen/** Excel-Importvorlage.

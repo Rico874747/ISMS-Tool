@@ -1,3 +1,4 @@
+import { LABELS } from '../defs';
 import { Badge, Tooltip } from '@mantine/core';
 
 export function LevelBadge({ label, color, score, title }: { label?: string | null; color?: string | null; score?: number | null; title?: string }) {
@@ -19,10 +20,14 @@ export function ProtBadge({ value, inherited, label }: { value?: number | null; 
 }
 
 export const STATUS_COLORS: Record<string, string> = {
-  umgesetzt: 'green', teilweise: 'yellow', geplant: 'blue', 'nicht anwendbar': 'gray',
-  offen: 'blue', 'in Arbeit': 'yellow', erledigt: 'green', verworfen: 'gray',
+  implemented: 'green', partial: 'yellow', planned: 'blue', not_applicable: 'gray', no_control: 'red',
+  proposed: 'grape', open: 'blue', in_progress: 'yellow', done: 'green', cancelled: 'gray',
+  identified: 'gray', assessed: 'blue', in_treatment: 'yellow', accepted: 'teal', closed: 'gray',
+};
+const STATUS_LABELS: Record<string, string> = {
+  ...LABELS.control_status, ...LABELS.measure_status, ...LABELS.risk_status, no_control: 'kein Control',
 };
 export function StatusBadge({ status }: { status?: string | null }) {
   if (!status) return null;
-  return <Badge variant="light" color={STATUS_COLORS[status] ?? 'gray'}>{status}</Badge>;
+  return <Badge variant="light" color={STATUS_COLORS[status] ?? 'gray'}>{STATUS_LABELS[status] ?? status}</Badge>;
 }

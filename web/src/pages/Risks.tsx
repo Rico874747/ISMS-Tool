@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal } from '../components/fields';
-import { LevelBadge } from '../components/Badges';
+import { LevelBadge, StatusBadge } from '../components/Badges';
 import { Heatmap } from './Dashboard';
 import { F } from '../defs';
 
@@ -17,7 +17,7 @@ export function Risks() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState('net');
-  const rows = (data ?? []).filter((r) => !search || `${r.ref_code} ${r.title} ${r.description ?? ''}`.toLowerCase().includes(search.toLowerCase()));
+  const rows = (data ?? []).filter((r) => !search || `${r.ref_code} ${r.title} ${r.scenario_text ?? ''}`.toLowerCase().includes(search.toLowerCase()));
   const heat = rows.map((r) => ({ id: r.id, ref_code: r.ref_code, title: r.title,
     likelihood: view === 'net' ? r.net_l : r.gross_l, impact: view === 'net' ? r.net_i : r.gross_i })).filter((r) => r.likelihood);
   return (
@@ -49,7 +49,7 @@ export function Risks() {
                 <Table.Td><Text size="sm" fw={500}>{r.title}</Text>{r.scenario_name && <Text size="xs" c="dimmed">{r.scenario_name}</Text>}</Table.Td>
                 <Table.Td><Text size="sm">{r.legal_entity_name}</Text></Table.Td>
                 <Table.Td><Text size="sm">{r.owner_name}</Text></Table.Td>
-                <Table.Td><Text size="sm">{r.status}</Text></Table.Td>
+                <Table.Td><StatusBadge status={r.status} /></Table.Td>
                 <Table.Td><LevelBadge label={r.gross_level} color={r.gross_color} score={r.gross_score} /></Table.Td>
                 <Table.Td><LevelBadge label={r.net_level} color={r.net_color} score={r.net_score} /></Table.Td>
                 <Table.Td><LevelBadge label={r.target_level} color={r.target_color} score={r.target_score} /></Table.Td>
@@ -61,7 +61,7 @@ export function Risks() {
         </Table>
       </Paper>
       <EntityModal entity="risk" fields={F.risk} opened={creating} onClose={() => setCreating(false)} title="Neues Risiko"
-        initial={{ legal_entity_id: le, status: 'Entwurf' }} onSaved={(row) => nav(`/risiken/${row.id}`)} />
+        initial={{ legal_entity_id: le, status: 'identified' }} onSaved={(row) => nav(`/risiken/${row.id}`)} />
     </Stack>
   );
 }

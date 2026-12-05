@@ -8,11 +8,8 @@ import { formatDate } from '../components/fields';
 export function Heatmap({ model, risks, onClick }: { model: any; risks: any[]; onClick?: (id: string) => void }) {
   const L = [...model.likelihood].reverse();
   const I = model.impact;
-  const colorFor = (score: number) => {
-    let c = '#dee2e6';
-    for (const t of model.thresholds) if (score >= t.min_score) c = t.color;
-    return c;
-  };
+  const colors: Record<string, string> = Object.fromEntries((model.levels ?? []).map((x: any) => [x.label, x.color]));
+  const colorFor = (l: number, i: number) => colors[model.matrix?.[`${l},${i}`]] ?? '#dee2e6';
   return (
     <Table withTableBorder withColumnBorders style={{ tableLayout: 'fixed' }}>
       <Table.Tbody>
@@ -21,9 +18,8 @@ export function Heatmap({ model, risks, onClick }: { model: any; risks: any[]; o
             <Table.Td w={110}><Text size="xs" fw={600}>{l.value} {l.label}</Text></Table.Td>
             {I.map((i: any) => {
               const here = risks.filter((r) => r.likelihood === l.value && r.impact === i.value);
-              const score = l.value * i.value;
               return (
-                <Table.Td key={i.value} style={{ background: colorFor(score), opacity: here.length ? 1 : 0.35, height: 56, verticalAlign: 'top' }}>
+                <Table.Td key={i.value} style={{ background: colorFor(l.value, i.value), opacity: here.length ? 1 : 0.35, height: 56, verticalAlign: 'top' }}>
                   <Group gap={4}>
                     {here.map((r) => (
                       <Tooltip key={r.id} label={r.title}>

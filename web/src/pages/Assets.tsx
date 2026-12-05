@@ -17,7 +17,7 @@ export function Assets() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const { data } = useApi<any[]>(`/api/assets${leQuery}`);
-  const rows = (data ?? []).filter((a) => group === 'alle' || a.group_id === group)
+  const rows = (data ?? []).filter((a) => group === 'alle' || a.asset_group_id === group)
     .filter((a) => !search || `${a.ref_code} ${a.name} ${a.description ?? ''} ${a.class_name ?? ''}`.toLowerCase().includes(search.toLowerCase()));
   return (
     <Stack>
@@ -57,7 +57,7 @@ export function Assets() {
       </Paper>
       <Text size="xs" c="dimmed">Schutzbedarf: dunkle Farbe = eigene Bewertung, helle Farbe mit ↓ = vom übergeordneten Schutzobjekt vererbt (Maximumprinzip).</Text>
       <EntityModal entity="asset" fields={assetFields()} opened={creating} onClose={() => setCreating(false)}
-        initial={{ group_id: group !== 'alle' ? group : null, legal_entity_id: le, lifecycle_status: 'in Betrieb' }}
+        initial={{ asset_group_id: group !== 'alle' ? group : null, legal_entity_id: le, lifecycle_status: 'active' }}
         title="Neues Schutzobjekt" onSaved={(row) => nav(`/schutzobjekte/${row.id}`)} />
     </Stack>
   );

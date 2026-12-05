@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { Button, Checkbox, Group, Modal, NumberInput, Select, Stack, TextInput, Textarea, ColorInput, Text } from '@mantine/core';
 import { get, post, put, run } from '../api';
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'ref' | 'date' | 'bool' | 'color';
+export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'ref' | 'date' | 'bool' | 'color' | 'list';
 
 export interface FieldDef {
   key: string;
   label: string;
   type?: FieldType;
-  options?: string[];
+  options?: (string | { value: string; label: string })[];
   ref?: string;                                // Entitaet fuer Auswahl
   refLabel?: (row: any) => string;
   refFilter?: (row: any, values: Record<string, any>) => boolean;
@@ -34,7 +34,7 @@ export function useRef(entity: string | undefined) {
   return rows;
 }
 
-export const defaultLabel = (r: any) => [r.ref_code ?? r.code, r.name ?? r.title ?? r.label].filter(Boolean).join(' ');
+export const defaultLabel = (r: any) => [r.ref_code ?? r.code, r.name ?? r.display_name ?? r.title ?? r.label].filter(Boolean).join(' ');
 
 export function FieldInput({ f, value, onChange, values }: { f: FieldDef; value: any; onChange: (v: any) => void; values: Record<string, any> }) {
   const rows = useRef(f.type === 'ref' ? f.ref : undefined);
@@ -56,6 +56,10 @@ export function FieldInput({ f, value, onChange, values }: { f: FieldDef; value:
       return <Checkbox mt="md" label={f.label} description={f.description} checked={!!value} onChange={(e) => onChange(e.currentTarget.checked)} />;
     case 'color':
       return <ColorInput {...common} value={value ?? ''} onChange={onChange} />;
+    case 'list':
+      return <TextInput {...common} value={Array.isArray(value) ? value.join(', ') : value ?? ''}
+        onChange={(e) => { const t = e.currentTarget.value; onChange(t.endsWith(',') || t.endsWith(', ') ? t : t.split(',').map((x) => x.trim()).filter(Boolean)); }}
+        onBlur={(e) => onChange(e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean))} />;
     default:
       return <TextInput {...common} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
   }
@@ -69,7 +73,12 @@ export function FieldValue({ f, value }: { f: FieldDef; value: any }) {
     const r = rows.find((x) => x.id === value);
     return <Text size="sm">{r ? (f.refLabel ?? defaultLabel)(r) : '…'}</Text>;
   }
+  if (Array.isArray(value)) return <Text size="sm" lineClamp={2}>{value.join(', ')}</Text>;
   if (f.type === 'bool') return <Text size="sm">{value ? 'ja' : 'nein'}</Text>;
+  if (f.type === 'select') {
+    const o = f.options?.find((x) => (typeof x === 'string' ? x : x.value) === String(value));
+    return <Text size="sm">{o && typeof o !== 'string' ? o.label : String(value)}</Text>;
+  }
   if (f.type === 'color') return <div style={{ width: 18, height: 18, borderRadius: 4, background: value }} />;
   if (f.type === 'date') return <Text size="sm">{formatDate(value)}</Text>;
   const s = String(value);

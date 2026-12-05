@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AppShell, Burger, Group, NavLink, Select, Text, Menu, Button, ScrollArea, Badge } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -24,6 +24,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const entities = useRef('legal_entity');
   const tenant = me?.tenants.find((t) => t.id === me.tenantId);
+  // gespeicherte Gesellschaft eines anderen Mandanten oder einer alten Datenbank verwerfen
+  useEffect(() => { if (le && entities.length && !entities.some((e) => e.id === le)) setLe(null); }, [entities, le]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchTenant = (id: string) => run(() => post('/api/auth/tenant', { tenantId: id }), () => { setLe(null); window.location.href = '/'; });
   const logout = () => run(() => post('/api/auth/logout'), () => { window.location.href = '/login'; });

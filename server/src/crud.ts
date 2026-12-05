@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { withTenant, nextRef, audit } from './db.js';
-import { requireAuth, requireWrite } from './auth.js';
+import { nextRef } from './db.js';
+import { requireAuth, requireWrite, tx } from './auth.js';
 
 /**
  * Generische Stammdaten- und Objekt-Endpunkte.
@@ -14,39 +14,49 @@ interface EntityDef {
   softDelete?: boolean;      // archived_at statt physisch loeschen
   legalEntityScoped?: boolean; // Filter ?le=<id> fuer Gesellschaften
   jsonColumns?: string[];
-  touch?: boolean;            // updated_at pflegen
 }
 
+export const GROUP_PREFIX: Record<string, string> = { process: 'PRZ', information: 'INF', application: 'APP', system: 'SYS', infrastructure: 'INFRA' };
+
 export const entities: Record<string, EntityDef> = {
-  legal_entity: { table: 'legal_entity', columns: ['name', 'short_name', 'parent_id', 'country', 'industry', 'group_importance', 'is_group_holding', 'notes'], orderBy: 'name', softDelete: true },
-  org_role: { table: 'org_role', columns: ['name', 'description', 'sort_order'], orderBy: 'sort_order, name' },
-  person: { table: 'person', columns: ['name', 'email', 'job_title', 'legal_entity_id'], orderBy: 'name', softDelete: true, legalEntityScoped: true },
-  person_role: { table: 'person_role', columns: ['person_id', 'org_role_id', 'legal_entity_id', 'deputy_id'], orderBy: 'id' },
-  company_profile: { table: 'company_profile', columns: ['industry', 'size', 'locations', 'regulatory_context', 'critical_processes', 'technology_landscape', 'risk_appetite_statement'], orderBy: 'id' },
-  scale: { table: 'scale', columns: ['code', 'name', 'kind'], orderBy: 'kind, name' },
+  legal_entity: { table: 'legal_entity', columns: ['name', 'parent_id', 'country', 'ownership_pct', 'is_group_holding', 'consolidation', 'group_importance', 'employee_class'], orderBy: 'name', softDelete: true },
+  org_unit: { table: 'org_unit', columns: ['legal_entity_id', 'parent_id', 'name', 'type', 'manager_id'], orderBy: 'name', softDelete: true, legalEntityScoped: true },
+  org_role: { table: 'org_role', columns: ['code', 'name', 'description'], orderBy: 'code' },
+  org_role_assignment: { table: 'org_role_assignment', columns: ['org_role_id', 'user_id', 'legal_entity_id', 'deputy_user_id', 'valid_from', 'valid_to'], orderBy: 'id' },
+  app_user: { table: 'app_user', columns: ['email', 'display_name', 'language', 'active', 'org_unit_id'], orderBy: 'display_name', softDelete: true },
+  scale: { table: 'scale', columns: ['name', 'type'], orderBy: 'type, name' },
   scale_level: { table: 'scale_level', columns: ['scale_id', 'value', 'label', 'description', 'color'], orderBy: 'scale_id, value' },
-  risk_model: { table: 'risk_model', columns: ['name', 'version', 'likelihood_scale_id', 'impact_scale_id', 'level_thresholds', 'appetite_score', 'impact_aggregation', 'active'], orderBy: 'name', jsonColumns: ['level_thresholds'] },
-  impact_category: { table: 'impact_category', columns: ['name', 'description', 'sort_order'], orderBy: 'sort_order, name' },
-  classification_dimension: { table: 'classification_dimension', columns: ['code', 'name', 'scale_id', 'inherits', 'sort_order'], orderBy: 'sort_order, name' },
-  asset_group: { table: 'asset_group', columns: ['code', 'name', 'ref_prefix', 'field_schema', 'sort_order'], orderBy: 'sort_order', jsonColumns: ['field_schema'] },
-  asset_class: { table: 'asset_class', columns: ['group_id', 'parent_id', 'name', 'description', 'field_schema'], orderBy: 'name', jsonColumns: ['field_schema'] },
-  asset_relation_type: { table: 'asset_relation_type', columns: ['name', 'inverse_name', 'inherits_protection'], orderBy: 'name' },
-  asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'group_id', 'class_id', 'owner_id', 'lifecycle_status', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], touch: true, refPrefix: 'group' },
-  asset_classification: { table: 'asset_classification', columns: ['asset_id', 'dimension_id', 'level_value', 'rationale'], orderBy: 'id' },
-  asset_relation: { table: 'asset_relation', columns: ['source_asset_id', 'target_asset_id', 'relation_type_id', 'notes'], orderBy: 'id' },
+  risk_model: { table: 'risk_model', columns: ['name', 'version', 'likelihood_scale_id', 'impact_scale_id', 'matrix', 'impact_aggregation', 'appetite_score', 'acceptance_authority', 'valid_from', 'status'], orderBy: 'name', jsonColumns: ['matrix', 'acceptance_authority'] },
+  impact_category: { table: 'impact_category', columns: ['risk_model_id', 'code', 'name', 'weight', 'sort_order'], orderBy: 'sort_order, name' },
+  classification_scheme: { table: 'classification_scheme', columns: ['name', 'version', 'status'], orderBy: 'name' },
+  classification_dimension: { table: 'classification_dimension', columns: ['scheme_id', 'code', 'name', 'scale_id', 'inherits_via_dependency', 'sort_order'], orderBy: 'sort_order, name' },
+  asset_group: { table: 'asset_group', columns: ['name', 'sort_order', 'icon'], orderBy: 'sort_order' },
+  asset_class: { table: 'asset_class', columns: ['asset_group_id', 'parent_id', 'name'], orderBy: 'name' },
+  asset_field_definition: { table: 'asset_field_definition', columns: ['asset_group_id', 'asset_class_id', 'key', 'label', 'data_type', 'options', 'required', 'default_value', 'section', 'sort_order'], orderBy: 'sort_order, label', jsonColumns: ['options', 'default_value'] },
+  asset_relation_type: { table: 'asset_relation_type', columns: ['source_group_id', 'target_group_id', 'name', 'reverse_name', 'propagates_protection_need', 'propagates_controls'], orderBy: 'name' },
+  asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'asset_group_id', 'asset_class_id', 'owner_id', 'custodian_id', 'lifecycle_status', 'external_ref', 'next_review_at', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], refPrefix: 'group' },
+  asset_relation: { table: 'asset_relation', columns: ['source_asset_id', 'target_asset_id', 'relation_type_id', 'redundancy', 'notes'], orderBy: 'id' },
   hazard: { table: 'hazard', columns: ['code', 'name', 'category', 'description', 'source'], orderBy: 'code, name' },
-  scenario_template: { table: 'scenario_template', columns: ['code', 'name', 'description'], orderBy: 'code, name' },
-  framework: { table: 'framework', columns: ['name', 'version', 'publisher', 'description'], orderBy: 'name' },
-  control: { table: 'control', columns: ['name', 'description', 'control_type', 'nature', 'owner_id', 'implementation_status', 'acceptance_criteria', 'test_frequency'], orderBy: 'ref_code', softDelete: true, touch: true, refPrefix: 'CTL' },
-  control_requirement: { table: 'control_requirement', columns: ['control_id', 'requirement_id', 'coverage'], orderBy: 'id' },
-  control_implementation: { table: 'control_implementation', columns: ['control_id', 'asset_id', 'status', 'fulfillment_pct', 'responsible_id', 'notes', 'last_assessed_at'], orderBy: 'id' },
-  risk: { table: 'risk', columns: ['legal_entity_id', 'title', 'scenario_template_id', 'description', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, touch: true, refPrefix: 'RSK' },
-  risk_asset: { table: 'risk_asset', columns: ['risk_id', 'asset_id', 'rationale'], orderBy: 'id' },
-  risk_hazard: { table: 'risk_hazard', columns: ['risk_id', 'hazard_id', 'relevance', 'rationale', 'origin'], orderBy: 'id' },
-  risk_impact: { table: 'risk_impact', columns: ['risk_id', 'impact_category_id', 'level_value', 'description', 'origin'], orderBy: 'id' },
-  risk_control: { table: 'risk_control', columns: ['risk_id', 'control_id', 'effect', 'reduction', 'rationale', 'origin'], orderBy: 'id' },
-  risk_acceptance: { table: 'risk_acceptance', columns: ['risk_id', 'assessment_id', 'accepted_by_id', 'accepted_at', 'valid_until', 'justification', 'conditions'], orderBy: 'accepted_at DESC' },
-  measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'measure_type', 'responsible_id', 'due_date', 'priority', 'status', 'progress_pct', 'risk_id', 'control_id', 'asset_id', 'completed_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, touch: true, refPrefix: 'MSN' },
+  scenario_template: { table: 'scenario_template', columns: ['name', 'description'], orderBy: 'name' },
+  framework: { table: 'framework', columns: ['code', 'name', 'publisher', 'type', 'jurisdiction'], orderBy: 'name' },
+  framework_version: { table: 'framework_version', columns: ['framework_id', 'version', 'valid_from', 'status', 'source'], orderBy: 'version' },
+  control: { table: 'control', columns: ['legal_entity_id', 'name', 'description', 'control_type', 'nature', 'owner_id', 'implementation_status', 'test_frequency', 'automation'], orderBy: 'ref_code', softDelete: true, refPrefix: 'CTL' },
+  acceptance_criterion: { table: 'acceptance_criterion', columns: ['control_id', 'asset_class_id', 'min_protection_level', 'text', 'measurable', 'threshold', 'verification_method'], orderBy: 'id' },
+  control_implementation: { table: 'control_implementation', columns: ['control_id', 'asset_id', 'implementation_description', 'responsible_id', 'status', 'fulfillment_pct', 'last_assessed_at', 'next_assessment_at'], orderBy: 'id' },
+  risk: { table: 'risk', columns: ['legal_entity_id', 'title', 'scenario_template_id', 'scenario_text', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'RSK' },
+  risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
+  measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
+};
+
+/** Verknuepfungstabellen mit zusammengesetztem Schluessel */
+export const links: Record<string, { keys: [string, string]; columns: string[] }> = {
+  risk_asset: { keys: ['risk_id', 'asset_id'], columns: ['rationale'] },
+  risk_hazard: { keys: ['risk_id', 'hazard_id'], columns: ['relevance', 'rationale', 'origin'] },
+  risk_control: { keys: ['risk_id', 'control_id'], columns: ['effect', 'expected_reduction', 'origin'] },
+  risk_measure: { keys: ['risk_id', 'measure_id'], columns: [] },
+  control_measure: { keys: ['control_id', 'measure_id'], columns: [] },
+  control_requirement: { keys: ['control_id', 'requirement_id'], columns: ['coverage', 'notes'] },
+  scope_asset: { keys: ['scope_id', 'asset_id'], columns: [] },
 };
 
 function clean(def: EntityDef, body: Record<string, unknown>) {
@@ -74,14 +84,14 @@ export async function crudRoutes(app: FastifyInstance) {
       if (q[c] !== undefined && c !== 'legal_entity_id') { params.push(q[c]); where.push(`${c} = $${params.length}`); }
     }
     const sql = `SELECT * FROM ${def.table} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${def.orderBy}`;
-    return withTenant(req.session!.tenantId, async (db) => (await db.query(sql, params)).rows);
+    return tx(req, async (db) => (await db.query(sql, params)).rows);
   });
 
   app.get('/api/e/:entity/:id', { preHandler: requireAuth }, async (req, reply) => {
     const { entity, id } = req.params as { entity: string; id: string };
     const def = entities[entity];
     if (!def) return reply.code(404).send({ error: 'Unbekannter Objekttyp' });
-    const row = await withTenant(req.session!.tenantId, async (db) => (await db.query(`SELECT * FROM ${def.table} WHERE id = $1`, [id])).rows[0]);
+    const row = await tx(req, async (db) => (await db.query(`SELECT * FROM ${def.table} WHERE id = $1`, [id])).rows[0]);
     if (!row) return reply.code(404).send({ error: 'Nicht gefunden' });
     return row;
   });
@@ -92,12 +102,12 @@ export async function crudRoutes(app: FastifyInstance) {
     if (!def) return reply.code(404).send({ error: 'Unbekannter Objekttyp' });
     const data = clean(def, req.body as Record<string, unknown>);
     const s = req.session!;
-    return withTenant(s.tenantId, async (db) => {
+    return tx(req, async (db) => {
       if (def.refPrefix) {
         let prefix = def.refPrefix as string;
         if (prefix === 'group') {
-          const g = (await db.query('SELECT ref_prefix FROM asset_group WHERE id = $1', [data.group_id])).rows[0];
-          prefix = g?.ref_prefix ?? 'SO';
+          const g = (await db.query('SELECT code FROM asset_group WHERE id = $1', [data.asset_group_id])).rows[0];
+          prefix = GROUP_PREFIX[g?.code] ?? 'SO';
         }
         data.ref_code = await nextRef(db, s.tenantId, prefix);
       }
@@ -105,7 +115,6 @@ export async function crudRoutes(app: FastifyInstance) {
       const vals = [s.tenantId, ...Object.values(data)];
       const row = (await db.query(
         `INSERT INTO ${def.table} (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, vals)).rows[0];
-      await audit(db, s.tenantId, s.userId, entity, row.id, 'create', data);
       reply.code(201);
       return row;
     });
@@ -118,17 +127,10 @@ export async function crudRoutes(app: FastifyInstance) {
     const data = clean(def, req.body as Record<string, unknown>);
     if (!Object.keys(data).length) return reply.code(400).send({ error: 'Keine Felder' });
     const s = req.session!;
-    return withTenant(s.tenantId, async (db) => {
-      const before = (await db.query(`SELECT * FROM ${def.table} WHERE id = $1`, [id])).rows[0];
-      if (!before) return reply.code(404).send({ error: 'Nicht gefunden' });
+    return tx(req, async (db) => {
       const sets = Object.keys(data).map((c, i) => `${c} = $${i + 2}`);
-      if (def.touch) sets.push('updated_at = now()');
       const row = (await db.query(`UPDATE ${def.table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, [id, ...Object.values(data)])).rows[0];
-      const changes: Record<string, { alt: unknown; neu: unknown }> = {};
-      for (const k of Object.keys(data)) {
-        if (JSON.stringify(before[k]) !== JSON.stringify(row[k])) changes[k] = { alt: before[k], neu: row[k] };
-      }
-      if (Object.keys(changes).length) await audit(db, s.tenantId, s.userId, entity, id, 'update', changes);
+      if (!row) return reply.code(404).send({ error: 'Nicht gefunden' });
       return row;
     });
   });
@@ -138,18 +140,58 @@ export async function crudRoutes(app: FastifyInstance) {
     const def = entities[entity];
     if (!def) return reply.code(404).send({ error: 'Unbekannter Objekttyp' });
     const s = req.session!;
-    return withTenant(s.tenantId, async (db) => {
+    return tx(req, async (db) => {
       if (def.softDelete) await db.query(`UPDATE ${def.table} SET archived_at = now() WHERE id = $1`, [id]);
       else await db.query(`DELETE FROM ${def.table} WHERE id = $1`, [id]);
-      await audit(db, s.tenantId, s.userId, entity, id, def.softDelete ? 'archive' : 'delete');
       return { ok: true };
     });
   });
 
+  // Unternehmensprofil je Gesellschaft (Kontext fuer die KI)
+  const PROFILE = ['industry', 'size', 'locations', 'regulatory_context', 'critical_processes', 'technology_landscape', 'risk_appetite_statement'];
+  app.get('/api/company-profile/:le', { preHandler: requireAuth }, async (req) => {
+    const { le } = req.params as { le: string };
+    return tx(req, async (db) => (await db.query('SELECT * FROM company_profile WHERE legal_entity_id = $1', [le])).rows[0] ?? { legal_entity_id: le });
+  });
+  app.put('/api/company-profile/:le', { preHandler: [requireAuth, requireWrite] }, async (req) => {
+    const { le } = req.params as { le: string };
+    const b = req.body as Record<string, unknown>;
+    const vals = PROFILE.map((k) => (b[k] === '' || b[k] === undefined ? null : b[k]));
+    return tx(req, async (db) => (await db.query(
+      `INSERT INTO company_profile (tenant_id, legal_entity_id, ${PROFILE.join(',')}) VALUES (current_tenant(), $1, ${PROFILE.map((_, i) => `$${i + 2}`).join(',')})
+       ON CONFLICT (legal_entity_id) DO UPDATE SET ${PROFILE.map((k) => `${k} = EXCLUDED.${k}`).join(', ')}, updated_at = now() RETURNING *`, [le, ...vals])).rows[0]);
+  });
+
+  // Aenderungsprotokoll (Trigger tg_audit)
   app.get('/api/audit/:entity/:id', { preHandler: requireAuth }, async (req) => {
     const { entity, id } = req.params as { entity: string; id: string };
-    return withTenant(req.session!.tenantId, async (db) => (await db.query(
-      `SELECT l.*, u.display_name AS user_name FROM audit_log l LEFT JOIN app_user u ON u.id = l.user_id WHERE l.object_type = $1 AND l.object_id = $2 ORDER BY l.at DESC LIMIT 100`,
-      [entity, id])).rows);
+    return tx(req, async (db) => (await db.query(
+      `SELECT l.id, l.action, l.changed_fields, l.occurred_at AS at, u.display_name AS user_name FROM audit_log l LEFT JOIN app_user u ON u.id = l.user_id
+        WHERE l.object_type = $1 AND l.object_id = $2 ORDER BY l.occurred_at DESC LIMIT 100`, [entities[entity]?.table ?? entity, id])).rows);
+  });
+
+  // Verknuepfungen anlegen/aendern (upsert) und entfernen
+  app.put('/api/link/:table', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const def = links[(req.params as { table: string }).table];
+    if (!def) return reply.code(404).send({ error: 'Unbekannte Verknüpfung' });
+    const b = req.body as Record<string, unknown>;
+    if (!b[def.keys[0]] || !b[def.keys[1]]) return reply.code(400).send({ error: 'Verknüpfung unvollständig' });
+    const cols = [...def.keys, ...def.columns.filter((c) => c in b)];
+    const vals = cols.map((c) => (b[c] === '' ? null : b[c]));
+    const table = (req.params as { table: string }).table;
+    const upd = cols.slice(2).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
+    return tx(req, async (db) => (await db.query(
+      `INSERT INTO ${table} (tenant_id, ${cols.join(',')}) VALUES (current_tenant(), ${cols.map((_, i) => `$${i + 1}`).join(',')})
+       ON CONFLICT (${def.keys.join(',')}) DO ${upd ? `UPDATE SET ${upd}` : 'NOTHING'} RETURNING *`, vals)).rows[0] ?? { ok: true });
+  });
+
+  app.delete('/api/link/:table', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const table = (req.params as { table: string }).table;
+    const def = links[table];
+    if (!def) return reply.code(404).send({ error: 'Unbekannte Verknüpfung' });
+    const q = req.query as Record<string, string>;
+    if (!q[def.keys[0]] || !q[def.keys[1]]) return reply.code(400).send({ error: 'Verknüpfung unvollständig' });
+    await tx(req, (db) => db.query(`DELETE FROM ${table} WHERE ${def.keys[0]} = $1 AND ${def.keys[1]} = $2`, [q[def.keys[0]], q[def.keys[1]]]));
+    return { ok: true };
   });
 }

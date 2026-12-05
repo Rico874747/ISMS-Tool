@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ActionIcon, Button, ColorInput, Grid, Group, NumberInput, Paper, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { Button, Grid, Group, NumberInput, Paper, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { useApi, put, run } from '../api';
 import { useApp } from '../ctx';
 import { CrudPage } from '../components/CrudPage';
-import { FieldInput, invalidateRefs, useRef, type FieldDef } from '../components/fields';
-import { F } from '../defs';
+import { FieldInput, useRef, type FieldDef } from '../components/fields';
+import { F, O } from '../defs';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -27,20 +26,20 @@ export function MasterData() {
         <Tabs.Panel value="organisation" pt="md">
           <Stack>
             <CrudPage entity="legal_entity" fields={F.legalEntity} title="Gesellschaften" description="Gruppe mit Gesellschaften; die Bedeutung (1 bis 3) gewichtet die konsolidierte Gruppensicht." />
-            <CrudPage entity="person" fields={F.person} title="Personen" description="Verantwortliche, Owner und Ansprechpartner (mit oder ohne Login)" />
+            <CrudPage entity="app_user" fields={F.user} title="Personen" description="Verantwortliche, Owner und Ansprechpartner. Ein Login vergeben Sie unter «Benutzer»." />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="rollen" pt="md">
           <Stack>
             <CrudPage entity="org_role" fields={F.orgRole} title="Rollen im ISMS" />
-            <CrudPage entity="person_role" fields={F.personRole} title="Rollenzuweisungen" description="Wer hat welche Rolle, für welche Gesellschaft" />
+            <CrudPage entity="org_role_assignment" fields={F.roleAssignment} title="Rollenzuweisungen" description="Wer hat welche Rolle, für welche Gesellschaft" />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="profil" pt="md"><CompanyProfile /></Tabs.Panel>
         <Tabs.Panel value="risikomodell" pt="md"><RiskModel /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
           <Stack>
-            <CrudPage entity="classification_dimension" fields={F.dimension} title="Klassifizierungsdimensionen" description="Neben Vertraulichkeit, Integrität und Verfügbarkeit beliebig erweiterbar" />
+            <Dimensions />
             <Scales kind="classification" title="Schutzbedarfsskala" />
           </Stack>
         </Tabs.Panel>
@@ -55,7 +54,6 @@ export function MasterData() {
           <Stack>
             <CrudPage entity="scenario_template" fields={F.scenario} title="Szenario-Katalog" />
             <CrudPage entity="hazard" fields={F.hazard} title="Gefährdungskatalog" />
-            <CrudPage entity="impact_category" fields={F.impactCategory} title="Auswirkungskategorien" />
           </Stack>
         </Tabs.Panel>
       </Tabs>
@@ -64,57 +62,93 @@ export function MasterData() {
 }
 
 function CompanyProfile() {
-  const { canWrite } = useApp();
-  const { data, reload } = useApi<any[]>('/api/e/company_profile');
+  const { canWrite, le } = useApp();
+  const les = useRef('legal_entity');
+  const [leId, setLeId] = useState<string | null>(le);
+  const cur = leId ?? les.find((x) => x.is_group_holding)?.id ?? les[0]?.id ?? null;
+  const { data, reload } = useApi<any>(cur ? `/api/company-profile/${cur}` : null);
   const [v, setV] = useState<Record<string, any>>({});
-  useEffect(() => { if (data?.[0]) setV(data[0]); }, [data]);
-  if (!data?.[0]) return null;
+  useEffect(() => { if (data) setV(data); }, [data]);
+  if (!cur) return null;
   return (
     <Paper withBorder p="md" maw={900}>
-      <Title order={4}>Unternehmensprofil</Title>
-      <Text size="sm" c="dimmed" mb="sm">Kontext für die KI-Vorschläge: je genauer, desto passender die Vorschläge.</Text>
+      <Group justify="space-between" align="start">
+        <div>
+          <Title order={4}>Unternehmensprofil</Title>
+          <Text size="sm" c="dimmed" mb="sm">Kontext für die KI-Vorschläge, je Gesellschaft. Je genauer, desto passender die Vorschläge.</Text>
+        </div>
+        <Select data={les.map((x) => ({ value: x.id, label: x.name }))} value={cur} onChange={setLeId} allowDeselect={false} />
+      </Group>
       <Stack gap="sm">
         {F.companyProfile.map((f) => <FieldInput key={f.key} f={f} value={v[f.key]} values={v} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} />)}
-        {canWrite && <Group justify="flex-end"><Button onClick={() => run(() => put(`/api/e/company_profile/${data[0].id}`, v), reload, 'Gespeichert')}>Speichern</Button></Group>}
+        {canWrite && <Group justify="flex-end"><Button onClick={() => run(() => put(`/api/company-profile/${cur}`, v), reload, 'Gespeichert')}>Speichern</Button></Group>}
       </Stack>
     </Paper>
   );
 }
 
+const LEVEL_COLORS: Record<string, string> = { tief: '#2f9e44', mittel: '#f59f00', hoch: '#f76707', 'sehr hoch': '#e03131' };
+
+/** Risikomodell: Matrix Wahrscheinlichkeit x Auswirkung -> Risikostufe, Risikoappetit, Akzeptanzinstanz je Stufe */
 function RiskModel() {
   const { canWrite } = useApp();
   const { data, reload } = useApi<any[]>('/api/e/risk_model');
-  const m = data?.find((x) => x.active) ?? data?.[0];
-  const [thr, setThr] = useState<any[]>([]);
+  const levels = useRef('scale_level');
+  const m = data?.find((x) => x.status === 'active') ?? data?.[0];
+  const [matrix, setMatrix] = useState<Record<string, string>>({});
+  const [authority, setAuthority] = useState<Record<string, string>>({});
   const [appetite, setAppetite] = useState<number | null>(null);
-  useEffect(() => { if (m) { setThr(m.level_thresholds); setAppetite(m.appetite_score); } }, [m]);
+  useEffect(() => { if (m) { setMatrix(m.matrix ?? {}); setAuthority(m.acceptance_authority ?? {}); setAppetite(m.appetite_score); } }, [m]);
   if (!m) return null;
-  const save = () => run(() => put(`/api/e/risk_model/${m.id}`, { level_thresholds: thr, appetite_score: appetite }), reload, 'Risikomodell gespeichert');
+  const L = levels.filter((x) => x.scale_id === m.likelihood_scale_id).sort((a, b) => b.value - a.value);
+  const I = levels.filter((x) => x.scale_id === m.impact_scale_id).sort((a, b) => a.value - b.value);
+  const labels = [...new Set([...Object.keys(LEVEL_COLORS), ...Object.values(matrix)])];
+  const save = () => run(() => put(`/api/e/risk_model/${m.id}`, { matrix, acceptance_authority: authority, appetite_score: appetite }), reload, 'Risikomodell gespeichert');
   return (
     <Grid>
-      <Grid.Col span={{ base: 12, lg: 6 }}>
-        <Paper withBorder p="md">
-          <Title order={4}>{m.name} (Version {m.version})</Title>
-          <Text size="sm" c="dimmed" mb="sm">Score = Wahrscheinlichkeit × Auswirkung. Die Risikostufe richtet sich nach dem Mindestscore.</Text>
-          <Table>
-            <Table.Thead><Table.Tr><Table.Th>ab Score</Table.Th><Table.Th>Stufe</Table.Th><Table.Th>Farbe</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-            <Table.Tbody>
-              {thr.map((t, i) => (
-                <Table.Tr key={i}>
-                  <Table.Td w={100}><NumberInput size="xs" min={1} value={t.min_score} onChange={(v) => setThr(thr.map((x, j) => j === i ? { ...x, min_score: Number(v) } : x))} /></Table.Td>
-                  <Table.Td><TextInput size="xs" value={t.label} onChange={(e) => { const val = e.currentTarget.value; setThr(thr.map((x, j) => j === i ? { ...x, label: val } : x)); }} /></Table.Td>
-                  <Table.Td w={140}><ColorInput size="xs" value={t.color} onChange={(v) => setThr(thr.map((x, j) => j === i ? { ...x, color: v } : x))} /></Table.Td>
-                  <Table.Td w={40}><ActionIcon variant="subtle" color="red" onClick={() => setThr(thr.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon></Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-          <Button size="xs" variant="light" mt="xs" leftSection={<IconPlus size={14} />} onClick={() => setThr([...thr, { min_score: 1, label: 'neu', color: '#868e96' }])}>Stufe</Button>
-          <NumberInput mt="md" label="Risikoappetit (höchster akzeptierbarer Score ohne Geschäftsleitung)" value={appetite ?? ''} onChange={(v) => setAppetite(v === '' ? null : Number(v))} />
-          {canWrite && <Group justify="flex-end" mt="md"><Button onClick={save}>Speichern</Button></Group>}
-        </Paper>
+      <Grid.Col span={{ base: 12, lg: 7 }}>
+        <Stack>
+          <Paper withBorder p="md">
+            <Title order={4}>{m.name} (Version {m.version})</Title>
+            <Text size="sm" c="dimmed" mb="sm">Risikostufe je Kombination aus Eintrittswahrscheinlichkeit (Zeilen) und Auswirkung (Spalten).</Text>
+            <Table withTableBorder withColumnBorders>
+              <Table.Thead><Table.Tr><Table.Th>W \ A</Table.Th>{I.map((i) => <Table.Th key={i.id}>{i.value} {i.label}</Table.Th>)}</Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {L.map((l) => (
+                  <Table.Tr key={l.id}>
+                    <Table.Th>{l.value} {l.label}</Table.Th>
+                    {I.map((i) => {
+                      const k = `${l.value},${i.value}`;
+                      return (
+                        <Table.Td key={k} p={4} style={{ background: LEVEL_COLORS[matrix[k]] ?? undefined }}>
+                          <Select size="xs" data={labels} value={matrix[k] ?? null} disabled={!canWrite} onChange={(v) => setMatrix({ ...matrix, [k]: v ?? '' })} />
+                        </Table.Td>
+                      );
+                    })}
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+            <Grid mt="md">
+              <Grid.Col span={6}>
+                <NumberInput label="Risikoappetit (höchster Score, der ohne Eskalation akzeptiert wird)" value={appetite ?? ''} onChange={(v) => setAppetite(v === '' ? null : Number(v))} />
+              </Grid.Col>
+              <Grid.Col span={6}>
+                <Text size="sm" fw={500}>Wer darf Restrisiken akzeptieren?</Text>
+                {labels.map((lb) => (
+                  <Group key={lb} gap="xs" mt={4} wrap="nowrap">
+                    <Text size="sm" w={80}>{lb}</Text>
+                    <TextInput size="xs" style={{ flex: 1 }} value={authority[lb] ?? ''} onChange={(e) => { const val = e.currentTarget.value; setAuthority((a) => ({ ...a, [lb]: val })); }} />
+                  </Group>
+                ))}
+              </Grid.Col>
+            </Grid>
+            {canWrite && <Group justify="flex-end" mt="md"><Button onClick={save}>Speichern</Button></Group>}
+          </Paper>
+          <CrudPage entity="impact_category" query={`?risk_model_id=${m.id}`} fixed={{ risk_model_id: m.id }} fields={F.impactCategory} title="Auswirkungskategorien" />
+        </Stack>
       </Grid.Col>
-      <Grid.Col span={{ base: 12, lg: 6 }}>
+      <Grid.Col span={{ base: 12, lg: 5 }}>
         <Stack>
           <Scales kind="likelihood" title="Eintrittswahrscheinlichkeit" />
           <Scales kind="impact" title="Auswirkung" />
@@ -124,8 +158,16 @@ function RiskModel() {
   );
 }
 
+function Dimensions() {
+  const schemes = useRef('classification_scheme');
+  const s = schemes[0];
+  if (!s) return null;
+  return <CrudPage entity="classification_dimension" query={`?scheme_id=${s.id}`} fixed={{ scheme_id: s.id }} fields={F.dimension.filter((f) => f.key !== 'scheme_id')}
+    title={`Klassifizierungsdimensionen (${s.name})`} description="Neben Vertraulichkeit, Integrität und Verfügbarkeit beliebig erweiterbar" />;
+}
+
 function Scales({ kind, title }: { kind: string; title: string }) {
-  const scales = useRef('scale').filter((s) => s.kind === kind);
+  const scales = useRef('scale').filter((s) => s.type === kind);
   const fields: FieldDef[] = [
     { key: 'value', label: 'Wert', type: 'number', required: true },
     { key: 'label', label: 'Bezeichnung', required: true },
@@ -137,38 +179,26 @@ function Scales({ kind, title }: { kind: string; title: string }) {
 
 /** Zusatzfelder je Schutzobjekt-Gruppe pflegen */
 function GroupFields() {
-  const { canWrite } = useApp();
-  const { data, reload } = useApi<any[]>('/api/e/asset_group');
+  const groups = useRef('asset_group');
   const [gid, setGid] = useState<string | null>(null);
-  const g = data?.find((x) => x.id === gid) ?? data?.[0];
-  const [fields, setFields] = useState<any[]>([]);
-  useEffect(() => { if (g) setFields(g.field_schema ?? []); }, [g]);
+  const g = groups.find((x) => x.id === gid) ?? groups[0];
   if (!g) return null;
-  const upd = (i: number, patch: any) => setFields(fields.map((f, j) => j === i ? { ...f, ...patch } : f));
+  const fields: FieldDef[] = [
+    { key: 'label', label: 'Bezeichnung', required: true },
+    { key: 'key', label: 'Schlüssel', required: true, description: 'technischer Name, z.B. rto_hours' },
+    { key: 'data_type', label: 'Typ', type: 'select', options: O.data_type, required: true },
+    { key: 'options', label: 'Auswahlwerte (kommagetrennt)', type: 'list' },
+    { key: 'required', label: 'Pflichtfeld', type: 'bool' },
+    { key: 'section', label: 'Abschnitt', table: false },
+    { key: 'sort_order', label: 'Reihenfolge', type: 'number' },
+  ];
   return (
     <Paper withBorder p="md">
       <Group justify="space-between" mb="sm">
-        <div><Title order={4}>Schutzobjekt-Gruppen und Zusatzfelder</Title><Text size="sm" c="dimmed">Felder pro Gruppe frei definierbar</Text></div>
-        <Select data={(data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={g.id} onChange={setGid} allowDeselect={false} />
+        <div><Title order={4}>Schutzobjekt-Gruppen und Zusatzfelder</Title><Text size="sm" c="dimmed">Felder pro Gruppe frei definierbar; sie erscheinen beim Schutzobjekt unter «Weitere Angaben».</Text></div>
+        <Select data={groups.map((x) => ({ value: x.id, label: x.name }))} value={g.id} onChange={setGid} allowDeselect={false} />
       </Group>
-      <Table>
-        <Table.Thead><Table.Tr><Table.Th>Schlüssel</Table.Th><Table.Th>Bezeichnung</Table.Th><Table.Th>Typ</Table.Th><Table.Th>Auswahlwerte (kommagetrennt)</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-        <Table.Tbody>
-          {fields.map((f, i) => (
-            <Table.Tr key={i}>
-              <Table.Td><TextInput size="xs" value={f.key} onChange={(e) => upd(i, { key: e.currentTarget.value.replace(/[^a-z0-9_]/gi, '_').toLowerCase() })} /></Table.Td>
-              <Table.Td><TextInput size="xs" value={f.label} onChange={(e) => upd(i, { label: e.currentTarget.value })} /></Table.Td>
-              <Table.Td w={130}><Select size="xs" data={[{ value: 'text', label: 'Text' }, { value: 'textarea', label: 'Langtext' }, { value: 'number', label: 'Zahl' }, { value: 'date', label: 'Datum' }, { value: 'bool', label: 'Ja/Nein' }, { value: 'select', label: 'Auswahl' }]} value={f.type} onChange={(v) => upd(i, { type: v })} /></Table.Td>
-              <Table.Td><TextInput size="xs" disabled={f.type !== 'select'} value={(f.options ?? []).join(', ')} onChange={(e) => upd(i, { options: e.currentTarget.value.split(',').map((s: string) => s.trim()).filter(Boolean) })} /></Table.Td>
-              <Table.Td w={40}><ActionIcon variant="subtle" color="red" onClick={() => setFields(fields.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon></Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {canWrite && <Group mt="sm" justify="space-between">
-        <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFields([...fields, { key: `feld_${fields.length + 1}`, label: 'Neues Feld', type: 'text' }])}>Feld</Button>
-        <Button size="xs" onClick={() => run(() => put(`/api/e/asset_group/${g.id}`, { field_schema: fields }), () => { invalidateRefs('asset_group'); reload(); }, 'Gespeichert')}>Felder speichern</Button>
-      </Group>}
+      <CrudPage key={g.id} compact entity="asset_field_definition" query={`?asset_group_id=${g.id}`} fixed={{ asset_group_id: g.id }} fields={fields} />
     </Paper>
   );
 }
