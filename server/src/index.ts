@@ -23,6 +23,7 @@ import { controlCatalogRoutes } from './routes/controls-catalog.js';
 import { interviewRoutes } from './routes/interviews.js';
 import { hazardMatrixRoutes } from './routes/hazard-matrix.js';
 import { aiRoutes } from './ai/routes.js';
+import { aiSettingsRoutes } from './ai/settings.js';
 import { pool } from './db.js';
 
 async function waitForDb() {
@@ -70,6 +71,7 @@ async function main() {
   await app.register(reportRoutes);
   await app.register(reportLayoutRoutes);
   await app.register(aiRoutes);
+  await app.register(aiSettingsRoutes);
 
   if (fs.existsSync(config.webDist)) {
     await app.register(fastifyStatic, { root: config.webDist });

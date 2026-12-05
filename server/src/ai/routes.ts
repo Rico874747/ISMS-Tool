@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { nextRef, type Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
-import { getProvider } from './providers.js';
+import { resolveProvider } from './providers.js';
 import { currentAnalysis, modelForRisk } from '../routes/risks.js';
 
 type Kind = 'description' | 'hazards' | 'impacts' | 'controls';
@@ -88,8 +88,9 @@ export async function aiRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const { kind } = req.body as { kind: Kind };
     if (!KIND[kind]) return reply.code(400).send({ error: 'Unbekannter Vorschlagstyp' });
-    const provider = getProvider();
-    if (!provider) return reply.code(400).send({ error: 'Keine KI konfiguriert. Bitte AI_PROVIDER und Schlüssel in der Datei .env setzen.' });
+    const resolved = await resolveProvider(req.session!.tenantId);
+    const provider = resolved.provider;
+    if (!provider) return reply.code(400).send({ error: resolved.reason ?? 'Keine KI eingerichtet (Verwaltung › KI).' });
     const s = req.session!;
     // Kontext lesen (kurze Transaktion), KI aufrufen (ausserhalb), Ergebnis speichern
     const prep = await tx(req, async (db) => buildRequest(db, kind, (await context(db, id)).text, id));

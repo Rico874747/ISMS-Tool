@@ -44,7 +44,7 @@ export function RiskDetail() {
   };
   const AiButton = ({ kind, label: text }: { kind: string; label: string }) => me?.aiEnabled && canWrite
     ? <Button size="xs" variant="light" color="grape" leftSection={<IconSparkles size={14} />} loading={aiBusy === kind} onClick={() => askAi(kind)}>{text}</Button>
-    : me?.aiEnabled ? null : <Tooltip label="KI ist nicht konfiguriert (siehe Anleitung, Abschnitt KI)"><Badge variant="outline" color="gray">KI aus</Badge></Tooltip>;
+    : me?.aiEnabled ? null : <Tooltip label={me?.aiReason ?? 'KI ist nicht eingerichtet (Verwaltung › KI-Einstellungen)'}><Badge variant="outline" color="gray">KI aus</Badge></Tooltip>;
   const steps: ProcessStep[] = [
     { value: 'szenario', label: 'Szenario', icon: <IconFileDescription size={22} />, done: !!r.scenario_text },
     { value: 'objekte', label: 'Schutzobjekte', icon: <IconBox size={22} />, done: data.assets.length > 0, count: data.assets.length },

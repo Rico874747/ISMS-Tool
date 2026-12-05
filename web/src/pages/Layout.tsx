@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { AppShell, Burger, Group, NavLink, Select, Text, Menu, Button, ScrollArea, Badge } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { IconDashboard, IconBox, IconAlertTriangle, IconHeartbeat, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers, IconGridDots, IconBuilding, IconMessages, IconTable } from '@tabler/icons-react';
+import { IconDashboard, IconBox, IconAlertTriangle, IconHeartbeat, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers, IconGridDots, IconBuilding, IconMessages, IconTable, IconSparkles } from '@tabler/icons-react';
 import { label } from '../defs';
 import { useApp } from '../ctx';
 import { post, run } from '../api';
@@ -59,6 +59,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <Menu.Dropdown>
                 <Menu.Label>{me?.user.email} · {me?.role}</Menu.Label>
                 <Menu.Item leftSection={<IconUsers size={14} />} onClick={() => nav('/verwaltung')}>Benutzer und Mandanten</Menu.Item>
+                {me?.role === 'admin' && <Menu.Item leftSection={<IconSparkles size={14} />} onClick={() => nav('/verwaltung/ki')}>KI-Einstellungen</Menu.Item>}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>Abmelden</Menu.Item>
               </Menu.Dropdown>
             </Menu>

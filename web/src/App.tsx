@@ -13,6 +13,7 @@ import { Catalogs } from './pages/Catalogs';
 import { Measures } from './pages/Measures';
 import { MasterData } from './pages/MasterData';
 import { Admin } from './pages/Admin';
+import { AiSettings } from './pages/AiSettings';
 import { Matrix } from './pages/Matrix';
 import { Interviews } from './pages/Interviews';
 import { InterviewMask } from './pages/InterviewMask';
@@ -46,6 +47,7 @@ export function App() {
         <Route path="/massnahmen" element={<Measures />} />
         <Route path="/stammdaten/:tab?" element={<MasterData />} />
         <Route path="/verwaltung" element={<Admin />} />
+        <Route path="/verwaltung/ki" element={<AiSettings />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Layout>

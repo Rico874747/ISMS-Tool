@@ -213,14 +213,18 @@ Vertraulichkeit (Vorgabe) und die Bezeichnung der Unterschriftsfelder gelten fü
 
 Ohne KI funktioniert alles manuell. Mit KI erhalten Sie in den Schritten 1, 3, 4 und 5 Vorschläge, die Sie einzeln übernehmen oder verwerfen.
 
-1. Erstellen Sie einen API-Schlüssel bei Anthropic: https://console.anthropic.com › **API Keys**. Die API wird nach Verbrauch abgerechnet und ist **nicht** im Claude-Abo enthalten.
-2. Öffnen Sie im Tool-Ordner die Datei **`.env`** (wird beim ersten Start angelegt):
-   - Windows: Rechtsklick › Öffnen mit › Editor.
-   - Mac: Im Finder ⌘ + Umschalt + Punkt drücken, damit versteckte Dateien sichtbar werden, dann mit TextEdit öffnen.
-3. Tragen Sie den Schlüssel ein: `ANTHROPIC_API_KEY=sk-ant-...` und speichern Sie.
-4. Tool stoppen und wieder starten.
+Die KI richten Sie direkt in LUEG ein: Menü oben rechts (Ihr Name) › **KI-Einstellungen** (nur Administratoren).
 
-Statt Claude kann auch ein lokales Modell genutzt werden (z.B. mit Ollama), damit keine Daten das Haus verlassen. Die Einstellungen dazu stehen kommentiert in `.env`.
+1. **Neue Verbindung** anlegen:
+   - *Anthropic Claude*: API-Schlüssel eintragen (erstellen unter https://console.anthropic.com › **API Keys**; die API wird nach Verbrauch abgerechnet und ist **nicht** im Claude-Abo enthalten). Modell z.B. `claude-opus-5-5`.
+   - *Lokales Modell* (z.B. Ollama auf demselben Rechner): Anbieter «OpenAI-kompatibel», Adresse `http://host.docker.internal:11434/v1`, Modell z.B. `llama3.1`, Betrieb «lokal». So verlassen keine Daten das Haus.
+2. **Speichern und testen**: LUEG schickt eine kurze Anfrage und zeigt das Ergebnis an. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.
+3. Die Verbindung mit dem Stern ist die **Standardverbindung** für alle Mandanten.
+4. Je Mandant lässt sich festlegen: Standard verwenden, eine bestimmte Verbindung, KI aus, oder «nur lokale Modelle erlauben» (für Kunden, deren Daten das Haus nicht verlassen dürfen).
+
+Die letzten KI-Anfragen des Mandanten (Zeitpunkt, Modell, Tokens, Ergebnis) stehen auf derselben Seite.
+
+Hinweis: Die Schlüssel werden mit `SESSION_SECRET` (bzw. `AI_SECRET_KEY`) aus der Datei `.env` verschlüsselt. Wird dieser Wert geändert, müssen die API-Schlüssel neu erfasst werden. Solange in LUEG keine Verbindung erfasst ist, gilt wie bisher die KI-Einstellung aus der Datei `.env`.
 
 ---
 

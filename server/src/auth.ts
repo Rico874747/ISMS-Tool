@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.js';
+import { resolveProvider } from './ai/providers.js';
 import { withAdmin, withTenant, type Db } from './db.js';
 import { addMember, createTenant, ensureIdentity, type MainEntity, type NewTenantOptions, type Subsidiary } from './seed.js';
 
@@ -106,11 +107,12 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get('/api/auth/me', { preHandler: requireAuth }, async (req) => {
     const s = req.session!;
+    const ai = await resolveProvider(s.tenantId);
     return withAdmin(async (db) => {
       const user = (await db.query('SELECT u.id, u.email, u.display_name FROM app_user u WHERE u.id = $1', [s.userId])).rows[0];
       const tenants = await memberships(db, s.identityId);
       const tenant = tenants.find((t) => t.id === s.tenantId);
-      return { user, tenantId: s.tenantId, tenant, role: s.role, tenants, aiEnabled: config.ai.provider !== 'none' };
+      return { user, tenantId: s.tenantId, tenant, role: s.role, tenants, aiEnabled: !!ai.provider, aiReason: ai.reason ?? null };
     });
   });
 

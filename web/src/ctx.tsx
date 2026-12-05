@@ -8,6 +8,7 @@ export interface Me {
   tenants: { id: string; name: string; role: string; type: string; structure?: 'group' | 'single' }[];
   tenant?: { id: string; name: string; role: string; type: string; structure?: 'group' | 'single' };
   aiEnabled: boolean;
+  aiReason?: string | null;
 }
 
 interface Ctx {
