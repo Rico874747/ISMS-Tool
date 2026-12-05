@@ -4,6 +4,7 @@ import { ActionIcon, Alert, Anchor, Badge, Button, Card, Grid, Group, Paper, Sel
 import { IconArrowLeft, IconEdit, IconTrash, IconSparkles, IconCheck, IconX, IconAlertTriangle, IconLock, IconPlus, IconFileDescription, IconBox, IconGauge, IconShieldCheck, IconChartLine, IconCircleCheck, IconChecklist, IconArrowRight } from '@tabler/icons-react';
 import { useApi, put, post, del, run } from '../api';
 import { useApp } from '../ctx';
+import { PrintButton } from '../components/PrintButton';
 import { EntityModal, useRef, formatDate, invalidateRefs } from '../components/fields';
 import { LevelBadge, StatusBadge } from '../components/Badges';
 import { F, label } from '../defs';
@@ -75,6 +76,7 @@ export function RiskDetail() {
           <LevelBadge label={latest('gross')?.level_label} color={latest('gross')?.level_color} score={latest('gross')?.score} title="Brutto" />
           <Text c="dimmed">→</Text>
           <LevelBadge label={latest('net')?.level_label} color={latest('net')?.level_color} score={latest('net')?.score} title="Netto" />
+          <PrintButton type="risk_sheet" params={() => ({ id: r.id })} />
           {canWrite && <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Bearbeiten</Button>}
         </Group>
       </Group>

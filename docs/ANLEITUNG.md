@@ -172,6 +172,17 @@ Risiken › **Neues Risiko** › Ablauf mit Prozesssymbolen: Szenario, Schutzobj
 
 Bewertungen gehören zu einer **Bewertungsperiode pro Jahr und Gesellschaft** innerhalb der Risikoanalyse (z.B. «Bewertung 2026», wird automatisch mit dem Modell der Risikoanalyse angelegt). Mit **genehmigen** wird sie eingefroren; die nächste Bewertung startet eine neue Periode. So entsteht der Mehrjahresvergleich.
 
+### Drucken / PDF
+
+Oben rechts gibt es den Knopf **Drucken / PDF**:
+- **Übersicht** und **Risiken**: Risikobericht der gewählten Risikoanalyse (Kennzahlen, Heatmap mit Akzeptanzlinie, Top 10, Entwicklung, Akzeptanzen, Kenntnisnahme mit Unterschrift). «Detail» ergänzt das ganze Register und je Risiko ein Detailblatt.
+- **Risiko**: Risiko-Detailblatt mit Unterschriftsfeldern für Risk Owner und Risikoakzeptanz.
+- **Kataloge und SoA**: Erklärung zur Anwendbarkeit mit Freigabe-Unterschrift; «Detail» mit Massnahmentext aus dem Katalog.
+- **Interview**: Interview-Bericht mit Erfüllungsgrad je Prüfpunkt, Massnahmen und Bestätigung durch Interviewer und Interviewpartner.
+- **Massnahmen**: Liste der angezeigten Massnahmen (aktiver Filter), optional nach Zuständigkeit gruppiert.
+
+Im Dialog wählen Sie Umfang und Vertraulichkeit. Das PDF wird auf dem Server erzeugt und öffnet sich in einem neuen Tab. Logos (links z.B. Kunde, rechts z.B. Beratungsfirma, PNG/JPG/SVG), Herausgeber, Fusszeile, Vorgabe der Vertraulichkeit und die Bezeichnung der Unterschriftsfelder stellen Sie je Mandant unter **Stammdaten › Berichte** ein. Dort steht auch das Protokoll aller Ausdrucke.
+
 ---
 
 ## Teil D: KI-Vorschläge einschalten (optional)

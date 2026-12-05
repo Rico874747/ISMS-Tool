@@ -6,6 +6,7 @@ import { api, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
 import { invalidateRefs, useRef } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
+import { PrintButton } from '../components/PrintButton';
 
 export function Catalogs() {
   const { canWrite, le, leQuery } = useApp();
@@ -46,6 +47,7 @@ export function Catalogs() {
               {canWrite && <Button variant="light" leftSection={<IconWand size={16} />} onClick={() => setAdopting(true)}>Als Controls übernehmen</Button>}
               <Button variant="default" leftSection={<IconGridDots size={16} />} onClick={() => nav(`/erfuellungsmatrix?fw=${fw}`)}>Erfüllungsmatrix</Button>
               <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href={`/api/frameworks/${fw}/soa.xlsx${leQuery}`}>SoA als Excel</Button>
+              <PrintButton type="soa" params={() => ({ framework: fw, le })} />
             </Group>
           </Group>
           <Table striped>

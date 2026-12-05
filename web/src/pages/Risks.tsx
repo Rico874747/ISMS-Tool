@@ -8,6 +8,7 @@ import { EntityModal } from '../components/fields';
 import { LevelBadge, StatusBadge } from '../components/Badges';
 import { Heatmap, RiskViewSelect } from '../components/RiskMatrix';
 import { F } from '../defs';
+import { PrintButton } from '../components/PrintButton';
 
 export function Risks() {
   const { le, leQuery, canWrite } = useApp();
@@ -35,6 +36,7 @@ export function Risks() {
         <Title order={2}>Risiken</Title>
         <Group>
           <RiskViewSelect value={viewId} onChange={setView2} all />
+          <PrintButton type="risk_report" params={() => ({ view: viewId, le })} />
           {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Neues Risiko</Button>}
         </Group>
       </Group>

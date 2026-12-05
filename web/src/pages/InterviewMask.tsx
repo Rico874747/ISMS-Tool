@@ -6,6 +6,7 @@ import { get, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
 import { useRef } from '../components/fields';
 import { O, label } from '../defs';
+import { PrintButton } from '../components/PrintButton';
 
 type MeasureForm = { id?: string | null; description: string; responsible_person_id: string | null; due_date: string | null; priority: string };
 type HazardForm = { hazard_id: string | null; free_text: string | null; origin: string; code?: string; name?: string };
@@ -108,6 +109,7 @@ export function InterviewMask() {
           <Select size="xs" w={170} data={O.interview_status} value={iv.status} disabled={!canWrite} allowDeselect={false}
             onChange={(v) => v && run(() => put(`/api/e/interview/${id}`, { status: v }), full.reload)} />
           <Button size="xs" variant="default" leftSection={<IconListCheck size={14} />} onClick={() => nav(`/checklisten/${iv.checklist_id}`)}>Checkliste bearbeiten</Button>
+          <PrintButton type="interview" size="xs" params={() => ({ id })} />
         </Group>
       </Group>
 

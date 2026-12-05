@@ -6,7 +6,8 @@ import { useApi } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal, formatDate } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
-import { ControlFilterBar, CustomAttributeEditor, decodeFilters, encodeFilters, matchesFilters, type Filters } from '../components/ControlAttributes';
+import { ControlFilterBar, CustomAttributeEditor, decodeFilters, encodeFilters, localizeFacets, matchesFilters, type Filters } from '../components/ControlAttributes';
+import { PrintButton } from '../components/PrintButton';
 import { F, label } from '../defs';
 
 const GROUPS = [
@@ -52,13 +53,29 @@ export function Measures() {
     && matchesFilters(attrs?.measures?.[m.id], filters)
     && (!from || (m.due_date && m.due_date.slice(0, 10) >= from)) && (!to || (m.due_date && m.due_date.slice(0, 10) <= to)));
   const refresh = () => { reload(); attrsApi.reload(); };
+  // Beschreibung des aktiven Filters fuer den Ausdruck
+  const filterLabel = () => {
+    const byKey = new Map(localizeFacets(facets).map((f: any) => [f.key, f]));
+    const parts = Object.entries(filters).map(([k, vs]) => {
+      const f: any = byKey.get(k);
+      return `${f?.label ?? k}: ${(vs as string[]).map((v) => f?.values.find((x: any) => x.value === v)?.label ?? (k === 'status' ? label('measure_status', v) : k === 'priority' ? label('priority', v) : v)).join(' oder ')}`;
+    });
+    if (from || to) parts.push(`Termin ${from ? `ab ${from.split('-').reverse().join('.')}` : ''}${from && to ? ' ' : ''}${to ? `bis ${to.split('-').reverse().join('.')}` : ''}`);
+    if (search) parts.push(`Suche «${search}»`);
+    const preset = presets.find((p) => same(filters, p.f) && p.label !== 'Alle');
+    if (preset && !search) return `Ansicht «${preset.label}»`;
+    return parts.join('; ');
+  };
   const today = new Date().toISOString().slice(0, 10);
 
   return (
     <Stack>
       <Group justify="space-between">
         <div><Title order={2}>Massnahmen</Title><Text size="sm" c="dimmed">Massnahmen aus Risiken, Controls, Audits und Interviews mit Zuständigen und Terminen</Text></div>
-        {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ legal_entity_id: le, status: 'open', priority: '2', source: 'own', type: 'improvement' })}>Neue Massnahme</Button>}
+        <Group>
+          <PrintButton type="measures" disabled={!rows.length} params={() => ({ ids: rows.map((m) => m.id), filterLabel: filterLabel(), le })} />
+          {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ legal_entity_id: le, status: 'open', priority: '2', source: 'own', type: 'improvement' })}>Neue Massnahme</Button>}
+        </Group>
       </Group>
       <Group gap="xs">
         {presets.map((p) => {

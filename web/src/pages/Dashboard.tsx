@@ -6,11 +6,12 @@ import { useApp } from '../ctx';
 import { LevelBadge } from '../components/Badges';
 import { formatDate } from '../components/fields';
 import { Heatmap, RiskViewSelect } from '../components/RiskMatrix';
+import { PrintButton } from '../components/PrintButton';
 
 export { Heatmap };
 
 export function Dashboard() {
-  const { leQuery } = useApp();
+  const { le, leQuery } = useApp();
   const nav = useNavigate();
   // Startseite zeigt die Standard-Risikoanalyse; umschaltbar auf jede andere
   const [viewId, setViewId] = useState<string | null>(null);
@@ -31,7 +32,10 @@ export function Dashboard() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Übersicht</Title>
-        <RiskViewSelect value={viewId ?? data.view?.id ?? null} onChange={setViewId} />
+        <Group>
+          <RiskViewSelect value={viewId ?? data.view?.id ?? null} onChange={setViewId} />
+          <PrintButton type="risk_report" params={() => ({ view: data.view?.id, le })} />
+        </Group>
       </Group>
       <SimpleGrid cols={{ base: 2, md: 6 }}>
         {kpi('Schutzobjekte', c.assets, undefined, '/schutzobjekte')}

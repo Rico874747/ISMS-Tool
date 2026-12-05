@@ -9,6 +9,7 @@ import { F, O } from '../defs';
 import { RaciMatrix } from './Matrices';
 import { AttributeDimensions, RiskModels, RiskViews } from './RiskModels';
 import { BcmMasterData } from './BcmMasterData';
+import { ReportSettings } from './ReportSettings';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -31,6 +32,7 @@ export function MasterData() {
           <Tabs.Tab value="bcm">BCM</Tabs.Tab>
           <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
+          <Tabs.Tab value="berichte">Berichte</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="organisation" pt="md">
           <Stack>
@@ -55,6 +57,7 @@ export function MasterData() {
         <Tabs.Panel value="risikoanalysen" pt="md"><RiskViews /></Tabs.Panel>
         <Tabs.Panel value="attribute" pt="md"><AttributeDimensions /></Tabs.Panel>
         <Tabs.Panel value="bcm" pt="md"><BcmMasterData /></Tabs.Panel>
+        <Tabs.Panel value="berichte" pt="md"><ReportSettings /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
           <Stack>
             <Dimensions />
