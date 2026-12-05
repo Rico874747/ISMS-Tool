@@ -8,6 +8,7 @@ import { EntityModal, FieldInput, useRef, type FieldDef } from '../components/fi
 import { LevelBadge, ProtBadge, StatusBadge } from '../components/Badges';
 import { assetFields } from '../defs';
 import { AssetControls } from '../components/AssetControls';
+import { BcmPanel } from '../components/BcmPanel';
 
 const FIELD_TYPE: Record<string, string> = { text: 'text', number: 'number', date: 'date', select: 'select', boolean: 'bool', url: 'text', multiselect: 'list', asset_ref: 'text' };
 
@@ -96,6 +97,7 @@ export function AssetDetail() {
             </Stack>
             {customFields.length > 0 && canWrite && <Button mt="sm" size="xs" onClick={() => run(() => put(`/api/e/asset/${id}`, { custom_fields: custom }), reload, 'Gespeichert')}>Zusatzfelder speichern</Button>}
           </Paper>
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}><BcmPanel assetId={id!} canWrite={canWrite} /></div>
         </Grid.Col>
         <Grid.Col span={12}>
           <Paper withBorder p="md">

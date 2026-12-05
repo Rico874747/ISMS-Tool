@@ -13,6 +13,7 @@ import { riskRoutes } from './routes/risks.js';
 import { riskModelRoutes } from './routes/risk-models.js';
 import { controlAttributeRoutes } from './routes/control-attributes.js';
 import { measureFilterRoutes } from './routes/measure-filters.js';
+import { bcmRoutes } from './routes/bcm.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { controlCatalogRoutes } from './routes/controls-catalog.js';
@@ -56,6 +57,7 @@ async function main() {
   await app.register(riskModelRoutes);
   await app.register(controlAttributeRoutes);
   await app.register(measureFilterRoutes);
+  await app.register(bcmRoutes);
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
   await app.register(controlCatalogRoutes);

@@ -8,6 +8,7 @@ import { FieldInput, useRef, type FieldDef } from '../components/fields';
 import { F, O } from '../defs';
 import { RaciMatrix } from './Matrices';
 import { AttributeDimensions, RiskModels, RiskViews } from './RiskModels';
+import { BcmMasterData } from './BcmMasterData';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -27,6 +28,7 @@ export function MasterData() {
           <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
           <Tabs.Tab value="attribute">Attribute</Tabs.Tab>
           <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
+          <Tabs.Tab value="bcm">BCM</Tabs.Tab>
           <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
         </Tabs.List>
@@ -52,6 +54,7 @@ export function MasterData() {
         <Tabs.Panel value="risikomodell" pt="md"><RiskModels /></Tabs.Panel>
         <Tabs.Panel value="risikoanalysen" pt="md"><RiskViews /></Tabs.Panel>
         <Tabs.Panel value="attribute" pt="md"><AttributeDimensions /></Tabs.Panel>
+        <Tabs.Panel value="bcm" pt="md"><BcmMasterData /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
           <Stack>
             <Dimensions />
@@ -129,7 +132,7 @@ function GroupFields() {
   if (!g) return null;
   const fields: FieldDef[] = [
     { key: 'label', label: 'Bezeichnung', required: true },
-    { key: 'key', label: 'Schlüssel', required: true, description: 'technischer Name, z.B. rto_hours' },
+    { key: 'key', label: 'Schlüssel', required: true, description: 'technischer Name, z.B. hosting' },
     { key: 'data_type', label: 'Typ', type: 'select', options: O.data_type, required: true },
     { key: 'options', label: 'Auswahlwerte (kommagetrennt)', type: 'list' },
     { key: 'required', label: 'Pflichtfeld', type: 'bool' },

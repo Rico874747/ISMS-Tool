@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Group, Paper, SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
+import { Badge, Button, Group, Paper, SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
@@ -17,6 +17,7 @@ export function Assets() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const { data } = useApi<any[]>(`/api/assets${leQuery}`);
+  const bcmGaps = new Set<string>(useApi<any>('/api/bcm/overview').data?.gapAssets ?? []);
   const rows = (data ?? []).filter((a) => group === 'alle' || a.asset_group_id === group)
     .filter((a) => !search || `${a.ref_code} ${a.name} ${a.description ?? ''} ${a.class_name ?? ''}`.toLowerCase().includes(search.toLowerCase()));
   return (
@@ -43,7 +44,7 @@ export function Assets() {
             {rows.map((a) => (
               <Table.Tr key={a.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/schutzobjekte/${a.id}`)}>
                 <Table.Td><Text size="sm" ff="monospace">{a.ref_code}</Text></Table.Td>
-                <Table.Td><Text size="sm" fw={500}>{a.name}</Text></Table.Td>
+                <Table.Td><Group gap={6} wrap="nowrap"><Text size="sm" fw={500}>{a.name}</Text>{bcmGaps.has(a.id) && <Tooltip label="Ist-RTO/RPO erfüllt das vererbte Soll nicht"><Badge size="xs" color="red">BCM-Lücke</Badge></Tooltip>}</Group></Table.Td>
                 <Table.Td><Text size="sm">{a.group_name}{a.class_name ? ` · ${a.class_name}` : ''}</Text></Table.Td>
                 <Table.Td><Text size="sm">{a.owner_name}</Text></Table.Td>
                 <Table.Td><Text size="sm">{a.legal_entity_name}</Text></Table.Td>

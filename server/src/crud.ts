@@ -45,6 +45,8 @@ export const entities: Record<string, EntityDef> = {
   classification_dimension: { table: 'classification_dimension', columns: ['scheme_id', 'code', 'name', 'scale_id', 'inherits_via_dependency', 'sort_order'], orderBy: 'sort_order, name' },
   asset_group: { table: 'asset_group', columns: ['name', 'sort_order', 'icon'], orderBy: 'sort_order' },
   asset_class: { table: 'asset_class', columns: ['asset_group_id', 'parent_id', 'name'], orderBy: 'name' },
+  bcm_level: { table: 'bcm_level', columns: ['kind', 'label', 'value', 'description', 'sort_order'], orderBy: 'kind, value' },
+  bcm_applicability: { table: 'bcm_applicability', columns: ['asset_group_id', 'parameter', 'role'], orderBy: 'parameter' },
   asset_field_definition: { table: 'asset_field_definition', columns: ['asset_group_id', 'asset_class_id', 'key', 'label', 'data_type', 'options', 'required', 'default_value', 'section', 'sort_order'], orderBy: 'sort_order, label', jsonColumns: ['options', 'default_value'] },
   asset_relation_type: { table: 'asset_relation_type', columns: ['source_group_id', 'target_group_id', 'name', 'reverse_name', 'propagates_protection_need', 'propagates_controls'], orderBy: 'name' },
   asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'asset_group_id', 'asset_class_id', 'owner_id', 'custodian_id', 'lifecycle_status', 'external_ref', 'next_review_at', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], refPrefix: 'group', afterWrite: (db, row) => applyRules(db, { assetIds: [row.id] }) },

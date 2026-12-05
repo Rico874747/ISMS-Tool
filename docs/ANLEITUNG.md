@@ -97,6 +97,13 @@ Bei einer **Einzelfirma** heisst der Bereich unter Stammdaten › Organisation �
 
 Mit **Als Vorlage speichern** machen Sie aus dem aktuellen Mandanten eine eigene Vorlage (ohne Schutzobjekte, Risiken und Personen), z.B. «Vorlage Gemeinde» mit Ihren bewährten Controls und Regeln.
 
+### Kontinuität (BCM) an Schutzobjekten
+
+Am Schutzobjekt unter «Weitere Angaben» › **Kontinuität (BCM)**: MTPD (maximal tolerierbare Ausfallzeit), MBCO (minimales Notbetriebsniveau), RTO (Wiederanlaufzeit) und RPO (tolerierbarer Datenverlust). Prozesse geben das **Soll** vor (MTPD, MBCO, RTO, RPO), Informationen das RPO-Soll; Applikationen, Systeme/Plattformen und Infrastrukturen erfassen das **Ist**. Werte, die für die Gruppe nicht gelten, sind ausgegraut.
+- Das strengste Soll wird über die Abhängigkeiten nach unten vererbt (wie der Schutzbedarf). Eine begründete **Abweichung** vom vererbten Soll ist möglich.
+- Ist schlechter als Soll = **BCM-Lücke** (rot am Schutzobjekt, in der Liste und auf der Übersicht). Hinweis, wenn die RTO eines Prozesses grösser als seine MTPD ist oder ein Ist-Wert fehlt.
+- Stammdaten › **BCM**: Stufen frei definieren (Zeitstufen in Stunden, MBCO in Prozent) und festlegen, welcher Wert für welche Gruppe als Soll oder Ist gilt.
+
 ### ISO 27001 / 27002 importieren
 
 Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe. Drei Formate werden automatisch erkannt:

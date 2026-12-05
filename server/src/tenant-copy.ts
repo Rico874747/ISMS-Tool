@@ -13,7 +13,7 @@ type Row = Record<string, any>;
 const MASTER_DATA = [
   'scale', 'scale_level', 'risk_model', 'impact_category', 'impact_level_definition',
   'classification_scheme', 'classification_dimension', 'org_role',
-  'asset_group', 'asset_class', 'asset_field_definition', 'asset_relation_type',
+  'asset_group', 'asset_class', 'asset_field_definition', 'asset_relation_type', 'bcm_level', 'bcm_applicability',
   'hazard_catalog', 'hazard', 'scenario_template',
 ];
 const CATALOG = ['framework', 'framework_version', 'requirement', 'requirement_text', 'requirement_attribute', 'requirement_role_default'];

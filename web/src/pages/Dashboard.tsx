@@ -16,6 +16,7 @@ export function Dashboard() {
   const [viewId, setViewId] = useState<string | null>(null);
   const sep = leQuery ? '&' : '?';
   const { data } = useApi<any>(`/api/dashboard${leQuery}${viewId ? `${sep}view=${viewId}` : ''}`);
+  const bcm = useApi<any>(`/api/bcm/overview${leQuery}`).data;
   if (!data) return null;
   const c = data.counts;
   const years = [...new Set(data.trend.map((t: any) => t.year))] as number[];
@@ -79,6 +80,30 @@ export function Dashboard() {
                   const cell = (k: string) => { const t = v(k); return t ? `${t.avg_score} (${t.risks} Risiken)` : '–'; };
                   return <Table.Tr key={y}><Table.Td>{y}</Table.Td><Table.Td>{cell('gross')}</Table.Td><Table.Td>{cell('net')}</Table.Td><Table.Td>{cell('target')}</Table.Td></Table.Tr>;
                 })}
+              </Table.Tbody>
+            </Table>
+          </Paper>
+        </Grid.Col>
+        <Grid.Col span={12}>
+          <Paper withBorder p="md">
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Kontinuität (BCM): Lücken und Hinweise</Title>
+              {bcm && <Badge color={bcm.gapAssets.length ? 'red' : 'green'} variant="light">{bcm.gapAssets.length} Schutzobjekte mit Lücke</Badge>}
+            </Group>
+            <Table>
+              <Table.Thead><Table.Tr><Table.Th>Schutzobjekt</Table.Th><Table.Th>Wert</Table.Th><Table.Th>Soll</Table.Th><Table.Th>Ist</Table.Th><Table.Th>Soll aus</Table.Th><Table.Th>Hinweis</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {(bcm?.rows ?? []).map((r: any) => (
+                  <Table.Tr key={r.asset_id + r.parameter} style={{ cursor: 'pointer' }} onClick={() => nav(`/schutzobjekte/${r.asset_id}`)}>
+                    <Table.Td><Text size="sm">{r.ref_code} {r.name}</Text><Text size="xs" c="dimmed">{r.group_name}</Text></Table.Td>
+                    <Table.Td><Text size="sm" fw={600}>{r.label}</Text></Table.Td>
+                    <Table.Td><Text size="sm">{r.target ?? '–'}</Text></Table.Td>
+                    <Table.Td>{r.gap ? <Badge color="red" variant="light">{r.actual}</Badge> : <Text size="sm">{r.actual ?? '–'}</Text>}</Table.Td>
+                    <Table.Td><Text size="xs" c="dimmed">{r.source ?? '–'}</Text></Table.Td>
+                    <Table.Td><Text size="xs" c={r.gap ? 'red' : 'orange'}>{r.gap ? 'Ist erfüllt Soll nicht' : r.warnings.join('; ')}</Text></Table.Td>
+                  </Table.Tr>
+                ))}
+                {bcm && !bcm.rows.length && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" size="sm">Keine Lücken</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Paper>

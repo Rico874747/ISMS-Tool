@@ -72,7 +72,7 @@ export async function seedTenantDefaults(db: Db, tenantId: string, main: string 
 
   // Fuenf Schutzobjekt-Gruppen (feste Codes), Klassen, Zusatzfelder
   const groups: [string, string, [string, string, string, string[]?][], string[]][] = [
-    ['process', 'Prozesse', [['process_owner_unit', 'Verantwortliche Einheit', 'text'], ['rto_hours', 'RTO (Stunden)', 'number'], ['rpo_hours', 'RPO (Stunden)', 'number']], ['Kernprozess', 'Führungsprozess', 'Unterstützungsprozess']],
+    ['process', 'Prozesse', [['process_owner_unit', 'Verantwortliche Einheit', 'text']], ['Kernprozess', 'Führungsprozess', 'Unterstützungsprozess']],
     ['information', 'Informationen', [['data_categories', 'Datenkategorien', 'text'], ['personal_data', 'Personendaten', 'boolean'], ['retention', 'Aufbewahrung', 'text']], ['Kundendaten', 'Personaldaten', 'Finanzdaten', 'Geschäftsgeheimnisse']],
     ['application', 'Applikationen', [['vendor', 'Hersteller', 'text'], ['version', 'Version', 'text'], ['hosting', 'Betrieb', 'select', ['On-Premises', 'SaaS', 'IaaS/PaaS', 'Hybrid']]], ['Fachapplikation', 'Bürokommunikation', 'Webanwendung']],
     ['system', 'Systeme / Services / Plattformen', [['hostname', 'Hostname', 'text'], ['os', 'Betriebssystem', 'text'], ['environment', 'Umgebung', 'select', ['Produktion', 'Test', 'Entwicklung']]], ['Server', 'Cloud-Service', 'Netzwerkkomponente', 'Client', 'OT-Komponente']],
@@ -151,7 +151,7 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
   const asset = async (g: string, c: string, name: string, le: string, owner: string, desc: string, custom: Row = {}) =>
     (await one(db, `INSERT INTO asset (tenant_id, legal_entity_id, ref_code, asset_group_id, asset_class_id, name, description, owner_id, custom_fields) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       [T, le, await nextRef(db, T, PREFIX[g]), await grp(g), await cls(c), name, desc, owner, JSON.stringify(custom)])).id as string;
-  const pAbr = await asset('process', 'Kernprozess', 'Energieabrechnung', netz.id, ops, 'Abrechnung von Netznutzung und Energie an Endkunden', { rto_hours: 72 });
+  const pAbr = await asset('process', 'Kernprozess', 'Energieabrechnung', netz.id, ops, 'Abrechnung von Netznutzung und Energie an Endkunden', {});
   const iKd = await asset('information', 'Kundendaten', 'Kundenstammdaten und Verbrauchsdaten', netz.id, ops, 'Adressen, Zählerstände, Lastgänge', { personal_data: true });
   const aErp = await asset('application', 'Fachapplikation', 'Abrechnungssystem (ERP)', it.id, cio, 'Zentrales ERP mit Abrechnungsmodul', { vendor: 'SAP', hosting: 'On-Premises' });
   const sDb = await asset('system', 'Server', 'Datenbank-Cluster Produktion', it.id, cio, 'Datenbank-Cluster für das ERP', { environment: 'Produktion' });
@@ -221,6 +221,15 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
     [T, netz.id, await nextRef(db, T, 'MSN'), cio]);
   await db.query(`INSERT INTO risk_measure (tenant_id, risk_id, measure_id) VALUES ($1,$2,$3)`, [T, risk.id, m.id]);
   await db.query(`INSERT INTO control_measure (tenant_id, control_id, measure_id) VALUES ($1,$2,$3)`, [T, cMfa, m.id]);
+
+  // BCM-Werte: Prozess gibt Soll vor, Applikation/System liefern Ist (ERP mit Luecke bei RTO und RPO)
+  await db.query('SELECT isms.seed_bcm_defaults($1)', [T]);
+  const bl = async (label: string) => (await one(db, `SELECT id FROM bcm_level WHERE tenant_id = $1 AND label = $2`, [T, label])).id;
+  const bcm = async (asset: string, p: string, label: string) => db.query(`INSERT INTO asset_bcm (tenant_id, asset_id, parameter, level_id) VALUES ($1,$2,$3,$4)`, [T, asset, p, await bl(label)]);
+  await bcm(pAbr, 'mtpd', '1 Woche'); await bcm(pAbr, 'mbco', '50 % (eingeschränkt)'); await bcm(pAbr, 'rto', '72 Stunden'); await bcm(pAbr, 'rpo', '24 Stunden');
+  await bcm(iKd, 'rpo', '8 Stunden');
+  await bcm(aErp, 'rto', '1 Woche'); await bcm(aErp, 'rpo', '24 Stunden');
+  await bcm(sDb, 'rto', '24 Stunden'); await bcm(sDb, 'rpo', '4 Stunden');
 
   // Zweite, fachspezifische Risikoanalyse mit eigenem Modell 5x5 (Projekt)
   const m55 = await createSizedModel(db, T, { name: 'Projektrisiken 5×5', size: '5x5', status: 'active', description: 'Feineres Modell für Projekte und Produkte' });
@@ -343,6 +352,7 @@ export async function createTenant(name: string, adminIdentityId: string, opt: N
     }
     await ensureDefaultHazardCatalog(db, T);
     await ensureDefaultRiskView(db, T, main.name);
+    await db.query('SELECT isms.seed_bcm_defaults($1)', [T]);
     if (opt.demo) await seedDemo(db, T, holding, userId);
     return { tenantId: T, userId, copied };
   });
