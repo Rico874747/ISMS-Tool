@@ -2,6 +2,7 @@ import { withAdmin, withTenant, nextRef, type Db } from './db.js';
 import { hashPassword } from './auth.js';
 import { config } from './config.js';
 import { copyTenantContent } from './tenant-copy.js';
+import { ensureDefaultHazardCatalog } from './hazards.js';
 
 type Row = Record<string, any>;
 const one = async (db: Db, sql: string, params: unknown[]): Promise<Row> => (await db.query(sql, params)).rows[0];
@@ -93,26 +94,8 @@ export async function seedTenantDefaults(db: Db, tenantId: string, legalEntityNa
       [T, gid[s], gid[t], name, rev, prop]);
   }
 
-  // Auswahl elementarer Gefaehrdungen (BSI IT-Grundschutz, frei verfuegbar)
-  const hazards: [string, string, string][] = [
-    ['G 0.1', 'Feuer', 'natural'], ['G 0.2', 'Ungünstige klimatische Bedingungen', 'natural'], ['G 0.4', 'Verschmutzung, Staub, Korrosion', 'natural'],
-    ['G 0.8', 'Ausfall oder Störung der Stromversorgung', 'technical'], ['G 0.9', 'Ausfall oder Störung von Kommunikationsnetzen', 'technical'],
-    ['G 0.11', 'Ausfall oder Störung von Dienstleistungsunternehmen', 'organizational'], ['G 0.14', 'Ausspähen von Informationen (Spionage)', 'human_deliberate'],
-    ['G 0.15', 'Abhören', 'human_deliberate'], ['G 0.16', 'Diebstahl von Geräten, Datenträgern oder Dokumenten', 'human_deliberate'],
-    ['G 0.18', 'Fehlplanung oder fehlende Anpassung', 'organizational'], ['G 0.19', 'Offenlegung schützenswerter Informationen', 'human_negligent'],
-    ['G 0.20', 'Informationen oder Produkte aus unzuverlässiger Quelle', 'organizational'], ['G 0.21', 'Manipulation von Hard- oder Software', 'human_deliberate'],
-    ['G 0.22', 'Manipulation von Informationen', 'human_deliberate'], ['G 0.23', 'Unbefugtes Eindringen in IT-Systeme', 'human_deliberate'],
-    ['G 0.25', 'Ausfall von Geräten oder Systemen', 'technical'], ['G 0.26', 'Fehlfunktion von Geräten oder Systemen', 'technical'],
-    ['G 0.28', 'Software-Schwachstellen oder -Fehler', 'technical'], ['G 0.29', 'Verstoss gegen Gesetze oder Regelungen', 'organizational'],
-    ['G 0.30', 'Unberechtigte Nutzung oder Administration von Geräten und Systemen', 'human_deliberate'],
-    ['G 0.31', 'Fehlerhafte Nutzung oder Administration von Geräten und Systemen', 'human_negligent'], ['G 0.32', 'Missbrauch von Berechtigungen', 'human_deliberate'],
-    ['G 0.33', 'Personalausfall', 'organizational'], ['G 0.36', 'Identitätsdiebstahl', 'human_deliberate'], ['G 0.39', 'Schadprogramme', 'human_deliberate'],
-    ['G 0.40', 'Verhinderung von Diensten (Denial of Service)', 'human_deliberate'], ['G 0.42', 'Social Engineering', 'human_deliberate'],
-    ['G 0.43', 'Einspielen von Nachrichten', 'human_deliberate'], ['G 0.45', 'Datenverlust', 'technical'], ['G 0.46', 'Integritätsverlust schützenswerter Informationen', 'technical'],
-  ];
-  for (const [code, name, cat] of hazards) {
-    await db.query(`INSERT INTO hazard (tenant_id, code, name, category, source) VALUES ($1,$2,$3,$4,'BSI Elementare Gefährdungen')`, [T, code, name, cat]);
-  }
+  // Elementare Gefaehrdungen BSI G 0 als schreibgeschuetzter Standardkatalog
+  await ensureDefaultHazardCatalog(db, T);
 
   const scenarios: [string, string][] = [
     ['Ransomware-Angriff über Phishing', 'Angreifer verschaffen sich über eine Phishing-Mail Zugang, verschlüsseln Systeme und drohen mit der Veröffentlichung von Daten.'],
@@ -139,7 +122,11 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
   for (const [id, ind] of [[netz.id, 'Netzbetrieb Strom (OT)'], [it.id, 'Interner IT-Dienstleister']]) {
     await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id, industry) VALUES ($1,$2,$3)`, [T, id, ind]);
   }
-  const user = async (name: string, email: string) => (await one(db, `INSERT INTO app_user (tenant_id, email, display_name) VALUES ($1,$2,$3) RETURNING id`, [T, email, name])).id as string;
+  const user = async (name: string, email: string) => {
+    const id = (await one(db, `INSERT INTO app_user (tenant_id, email, display_name) VALUES ($1,$2,$3) RETURNING id`, [T, email, name])).id as string;
+    await db.query(`INSERT INTO person (tenant_id, name, email, user_id) VALUES ($1,$2,$3,$4)`, [T, name, email, id]);
+    return id;
+  };
   const ciso = adminUserId;
   const cio = await user('Marco Brunner', 'marco.brunner@muster.example');
   const ops = await user('Sandra Meier', 'sandra.meier@muster.example');
@@ -262,6 +249,8 @@ export async function addMember(db: Db, tenantId: string, identityId: string, ro
     [tenantId, i.email, i.display_name, identityId]);
   await db.query(`INSERT INTO tenant_membership (identity_id, tenant_id, app_user_id, invited_by) VALUES ($1,$2,$3,$4)
     ON CONFLICT (identity_id, tenant_id) DO UPDATE SET app_user_id = EXCLUDED.app_user_id, valid_until = NULL`, [identityId, tenantId, u.id, invitedBy ?? null]);
+  await db.query(`INSERT INTO person (tenant_id, name, email, user_id) SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM person WHERE user_id = $4)`,
+    [tenantId, i.display_name, i.email, u.id]);
   await db.query(`DELETE FROM role_assignment WHERE user_id = $1`, [u.id]);
   await db.query(`INSERT INTO role_assignment (tenant_id, user_id, role_id) VALUES ($1,$2,(SELECT id FROM role WHERE name = $3 AND tenant_id IS NULL))`, [tenantId, u.id, role]);
   return u.id as string;
@@ -298,6 +287,7 @@ export async function createTenant(name: string, adminIdentityId: string, opt: N
     if (src && (catalogs.length || opt.copyControls)) {
       Object.assign(copied, await copyTenantContent(db, src, T, { masterData: false, catalogVersionIds: catalogs, controls: !!opt.copyControls }));
     }
+    await ensureDefaultHazardCatalog(db, T);
     if (opt.demo) await seedDemo(db, T, holding, userId);
     return { tenantId: T, userId, copied };
   });

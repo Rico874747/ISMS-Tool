@@ -56,7 +56,7 @@ export async function ruleSuggestions(db: Db, assetId: string) {
 }
 
 /** Control fuer eine Katalog-Anforderung holen oder 1:1 anlegen (Text, Kontrolltyp, verantwortliche Rollen D -> R). */
-async function controlForRequirement(db: Db, tenantId: string, requirementId: string) {
+export async function controlForRequirement(db: Db, tenantId: string, requirementId: string) {
   const existing = (await db.query(`SELECT c.id FROM control c WHERE c.archived_at IS NULL AND (c.source_requirement_id = $1
       OR EXISTS (SELECT 1 FROM control_requirement cr WHERE cr.control_id = c.id AND cr.requirement_id = $1)) ORDER BY c.source_requirement_id IS NULL LIMIT 1`, [requirementId])).rows[0];
   if (existing) return { id: existing.id as string, created: false };
@@ -72,6 +72,10 @@ async function controlForRequirement(db: Db, tenantId: string, requirementId: st
     [await nextRef(db, tenantId, 'CTL'), `${q.code} ${q.title ?? ''}`.trim(), q.text, CONTROL_TYPE[ctype] ?? null, NATURE[chapterOf(q.code)] ?? null, q.id,
       JSON.stringify({ responsible_roles: q.roles ?? [] })])).rows[0];
   await db.query(`INSERT INTO control_requirement (tenant_id, control_id, requirement_id, coverage) VALUES (current_tenant(),$1,$2,'full') ON CONFLICT DO NOTHING`, [c.id, q.id]);
+  // RACI aus der Katalogvorlage vorbelegen (D = R)
+  await db.query(`INSERT INTO control_raci (tenant_id, control_id, org_role_id, letter)
+    SELECT DISTINCT current_tenant(), $1::uuid, o.id, d.raci_type FROM requirement_role_default d JOIN org_role o ON o.code = d.org_role_code
+     WHERE d.requirement_id = $2 ON CONFLICT DO NOTHING`, [c.id, q.id]);
   return { id: c.id as string, created: true, code: q.code as string };
 }
 

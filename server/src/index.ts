@@ -6,12 +6,15 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { migrate } from './migrate.js';
 import { bootstrap } from './seed.js';
+import { ensureHazardCatalogs } from './hazards.js';
 import { authRoutes } from './auth.js';
 import { crudRoutes } from './crud.js';
 import { riskRoutes } from './routes/risks.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { controlCatalogRoutes } from './routes/controls-catalog.js';
+import { interviewRoutes } from './routes/interviews.js';
+import { hazardMatrixRoutes } from './routes/hazard-matrix.js';
 import { aiRoutes } from './ai/routes.js';
 import { pool } from './db.js';
 
@@ -26,6 +29,7 @@ async function main() {
   await waitForDb();
   await migrate();
   await bootstrap();
+  await ensureHazardCatalogs();
 
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'warn' }, bodyLimit: 20 * 1024 * 1024 });
   await app.register(cookie);
@@ -47,6 +51,8 @@ async function main() {
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
   await app.register(controlCatalogRoutes);
+  await app.register(interviewRoutes);
+  await app.register(hazardMatrixRoutes);
   await app.register(aiRoutes);
 
   if (fs.existsSync(config.webDist)) {

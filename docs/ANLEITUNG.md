@@ -112,6 +112,20 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 - **Umsetzungsmatrix**: Controls × Schutzobjekte als Heatmap, filterbar nach Katalog, Kapitel und Gruppe. Klick auf ein leeres Feld ordnet zu.
 - In **Kataloge und SoA** zeigt die Spalte **Schutzobjekte** je Anforderung, an wie vielen Objekten sie umgesetzt ist und den durchschnittlichen Erfüllungsgrad.
 
+### Interviews für die Gap-Analyse
+
+1. **Checkliste**: Interviews › **Neues Interview** (Titel, Gesellschaft, optional Schutzobjekt, Interviewpartner, Gefährdungskataloge). Ohne Vorlage öffnet sich der Checklisten-Editor:
+   - links die **Quellen**: Katalog nach Kapiteln, eigene Controls, offene Massnahmen; ankreuzen und **Hinzufügen**;
+   - **Filterregel**: z.B. Rolle «IT-Leitung» mit Buchstabe R, Kapitel, Attribute, nur Schlüsselcontrols oder Erfüllungsgrad unter x %. Die Vorschau zeigt Treffer und neue Punkte. **Regel neu anwenden** zeigt, was dazukommt und was nicht mehr passt (auf Wunsch entfernen);
+   - **Eigener Prüfpunkt**, Reihenfolge mit den Pfeilen, **Als Vorlage speichern** für die nächsten Kunden.
+2. **Interview-Maske**: oben das Control (Zweck, Anleitung, Akzeptanzkriterien, Rollen aufklappbar), links **Befund**, rechts **Massnahmen zur Verbesserung** (orange, solange der Erfüllungsgrad unter 100 % liegt und noch keine Massnahme steht). Unten Erfüllungsgrad in 10-%-Schritten, **Zuständig** (Person aus den Stammdaten oder mit dem Personen-Symbol neu erfassen, auch ohne Login), Termin und Priorität; weitere Massnahmen mit **+ Massnahme**. Rechts Risiken zuordnen und Gefährdungen wählen: Vorschläge aus der Gefährdungsmatrix anklicken, aus dem Katalog wählen oder frei erfassen (frei erfasste bleiben ausserhalb der Kataloge).
+3. **Navigation** wie beim Kassettenrekorder: ⏮ Anfang, ◀ zurück, ▶ vorwärts, ⏭ Ende (auch Alt+Pfeiltasten, Alt+Pos1/Ende, Alt+S speichert). Beim Blättern wird automatisch gespeichert. «Sprung zu» und «nur offene» helfen bei langen Listen; das Interview öffnet sich wieder beim zuletzt bearbeiteten Punkt.
+4. **Ergebnisse** gelten sofort, ohne Freigabe: Erfüllungsgrad je Gesellschaft (und am Schutzobjekt, falls gewählt), Massnahmen in der Massnahmenliste (Nummer MSN-…), Verknüpfung mit Risiken. Nach einem Review mit den Interviewpartnern können Sie alles weiter anpassen; der Status (geplant, in Durchführung, im Review, abgeschlossen) dient der Übersicht.
+
+**RACI-Matrix** (Stammdaten › RACI-Matrix): Rollen je Control mit R, A, C, I. Beim Import wird «D» der Vorlage zu R. Rot = kein R, orange = mehr als ein A.
+
+**Gefährdungsmatrix**: Controls des Katalogs × Gefährdungen. **Best-Practice-Vorschlag laden** füllt die Zuordnung ISO/IEC 27002:2022 → BSI G 0 als offene Vorschläge (○); bestätigen oder verwerfen je Zeile, Spalte oder alle auf einmal, Zellen manuell setzen. Weitere Gefährdungskataloge richten Sie unter Stammdaten › Gefährdungen und Szenarien ein; BSI G 0 bleibt schreibgeschützt.
+
 ### Risikoprozess
 
 Risiken › **Neues Risiko** › Schritte 1 bis 7 in den Reitern: Szenario in Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie mit Brutto-Bewertung, Controls, Netto- und Zielbewertung, Akzeptanz des Restrisikos. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert mit Begründung.

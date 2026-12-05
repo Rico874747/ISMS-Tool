@@ -14,10 +14,13 @@ const MASTER_DATA = [
   'scale', 'scale_level', 'risk_model', 'impact_category', 'impact_level_definition',
   'classification_scheme', 'classification_dimension', 'org_role',
   'asset_group', 'asset_class', 'asset_field_definition', 'asset_relation_type',
-  'hazard', 'scenario_template',
+  'hazard_catalog', 'hazard', 'scenario_template',
 ];
 const CATALOG = ['framework', 'framework_version', 'requirement', 'requirement_text', 'requirement_attribute', 'requirement_role_default'];
-const CONTROLS = ['control', 'control_requirement', 'acceptance_criterion', 'control_applicability_rule'];
+const CONTROLS = ['control', 'control_requirement', 'acceptance_criterion', 'control_applicability_rule', 'control_raci', 'control_hazard',
+  'checklist', 'checklist_rule', 'checklist_item'];
+/** Zeilen ohne jeden dieser Bezuege nach dem Umschreiben auslassen */
+const NEEDS_ONE: Record<string, string[]> = { control_hazard: ['requirement_id', 'control_id'] };
 
 const COPYABLE = new Set([...MASTER_DATA, ...CATALOG, ...CONTROLS]);
 
@@ -68,6 +71,7 @@ export async function copyTenantContent(db: Db, src: string, dst: string, opt: C
           out[fk.col] = null;
         }
       }
+      if (NEEDS_ONE[table] && NEEDS_ONE[table].every((k) => out[k] == null)) { if (out.id) map.delete(row.id); continue; }
       const c = cols.filter((k) => k in out);
       await db.query(`INSERT INTO ${table} (${c.map((k) => `"${k}"`).join(',')}) VALUES (${c.map((_, i) => `$${i + 1}`).join(',')})`,
         c.map((k) => (jsonCols.has(k) && out[k] != null ? JSON.stringify(out[k]) : out[k])));
@@ -99,6 +103,9 @@ async function sourceRows(db: Db, table: string, src: string, opt: CopyOptions):
     case 'requirement_text': case 'requirement_attribute': case 'requirement_role_default':
       return q(`SELECT x.* FROM ${table} x JOIN requirement r ON r.id = x.requirement_id WHERE r.framework_version_id = ANY($2) AND r.tenant_id = $1`, [src, v]);
     case 'control': return q(`SELECT * FROM control WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY ref_code`);
+    case 'checklist': return q(`SELECT * FROM checklist WHERE tenant_id = $1 AND is_template AND archived_at IS NULL`);
+    case 'checklist_rule': case 'checklist_item':
+      return q(`SELECT x.* FROM ${table} x JOIN checklist c ON c.id = x.checklist_id WHERE c.tenant_id = $1 AND c.is_template AND c.archived_at IS NULL`);
     default: return q(`SELECT * FROM ${table} WHERE tenant_id = $1`);
   }
 }

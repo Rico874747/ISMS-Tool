@@ -17,9 +17,19 @@ interface EntityDef {
   jsonColumns?: string[];
   /** nach Anlegen/Aendern in derselben Transaktion (z.B. Anwendbarkeitsregeln anwenden) */
   afterWrite?: (db: Db, row: Record<string, any>) => Promise<unknown>;
+  /** Schreibschutz: liefert eine Fehlermeldung, wenn der Datensatz nicht geaendert werden darf */
+  guard?: (db: Db, id: string | null, data: Record<string, unknown>) => Promise<string | null>;
 }
 
 export const GROUP_PREFIX: Record<string, string> = { process: 'PRZ', information: 'INF', application: 'APP', system: 'SYS', infrastructure: 'INFRA' };
+
+/** Gefaehrdungen schreibgeschuetzter Kataloge (BSI G 0) bleiben im Original (F-I4) */
+async function hazardGuard(db: Db, id: string | null, data: Record<string, unknown>) {
+  const cat = id ? (await db.query('SELECT c.read_only FROM hazard h JOIN hazard_catalog c ON c.id = h.hazard_catalog_id WHERE h.id = $1', [id])).rows[0] : null;
+  if (cat?.read_only) return 'Gefährdungen aus schreibgeschützten Katalogen können nicht geändert werden';
+  if (data.hazard_catalog_id && (await db.query('SELECT read_only FROM hazard_catalog WHERE id = $1', [data.hazard_catalog_id])).rows[0]?.read_only) return 'Dieser Gefährdungskatalog ist schreibgeschützt';
+  return null;
+}
 
 export const entities: Record<string, EntityDef> = {
   legal_entity: { table: 'legal_entity', columns: ['name', 'parent_id', 'country', 'ownership_pct', 'is_group_holding', 'consolidation', 'group_importance', 'employee_class'], orderBy: 'name', softDelete: true },
@@ -39,7 +49,13 @@ export const entities: Record<string, EntityDef> = {
   asset_relation_type: { table: 'asset_relation_type', columns: ['source_group_id', 'target_group_id', 'name', 'reverse_name', 'propagates_protection_need', 'propagates_controls'], orderBy: 'name' },
   asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'asset_group_id', 'asset_class_id', 'owner_id', 'custodian_id', 'lifecycle_status', 'external_ref', 'next_review_at', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], refPrefix: 'group', afterWrite: (db, row) => applyRules(db, { assetIds: [row.id] }) },
   asset_relation: { table: 'asset_relation', columns: ['source_asset_id', 'target_asset_id', 'relation_type_id', 'redundancy', 'notes'], orderBy: 'id' },
-  hazard: { table: 'hazard', columns: ['code', 'name', 'category', 'description', 'source'], orderBy: 'code, name' },
+  hazard: { table: 'hazard', columns: ['code', 'name', 'category', 'description', 'source', 'hazard_catalog_id'], orderBy: 'code, name', guard: hazardGuard },
+  hazard_catalog: { table: 'hazard_catalog', columns: ['code', 'name', 'publisher', 'version', 'is_default', 'read_only'], orderBy: 'is_default DESC, name',
+    guard: async (db, id) => (id && (await db.query('SELECT is_default FROM hazard_catalog WHERE id = $1', [id])).rows[0]?.is_default ? 'Der Standardkatalog BSI G 0 ist schreibgeschützt' : null) },
+  person: { table: 'person', columns: ['name', 'email', 'function', 'org_unit_id', 'legal_entity_id', 'is_task_owner'], orderBy: 'name', softDelete: true },
+  checklist: { table: 'checklist', columns: ['name', 'description', 'legal_entity_id'], orderBy: 'name', softDelete: true },
+  checklist_item: { table: 'checklist_item', columns: ['title', 'question', 'guidance', 'group_label', 'sort_order'], orderBy: 'sort_order' },
+  interview: { table: 'interview', columns: ['title', 'legal_entity_id', 'asset_id', 'org_unit_id', 'interview_date', 'interviewer_id', 'participant_person_ids', 'hazard_catalog_ids', 'status', 'reviewed_at', 'notes', 'current_item_id'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true },
   scenario_template: { table: 'scenario_template', columns: ['name', 'description'], orderBy: 'name' },
   framework: { table: 'framework', columns: ['code', 'name', 'publisher', 'type', 'jurisdiction'], orderBy: 'name' },
   framework_version: { table: 'framework_version', columns: ['framework_id', 'version', 'valid_from', 'status', 'source'], orderBy: 'version' },
@@ -50,7 +66,7 @@ export const entities: Record<string, EntityDef> = {
     afterWrite: (db, row) => applyRules(db, { ruleIds: [row.id] }) },
   risk: { table: 'risk', columns: ['legal_entity_id', 'title', 'scenario_template_id', 'scenario_text', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'RSK' },
   risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
-  measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
+  measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'responsible_person_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
 };
 
 /** Verknuepfungstabellen mit zusammengesetztem Schluessel */
@@ -108,6 +124,8 @@ export async function crudRoutes(app: FastifyInstance) {
     const data = clean(def, req.body as Record<string, unknown>);
     const s = req.session!;
     return tx(req, async (db) => {
+      const blocked = def.guard && (await def.guard(db, null, data));
+      if (blocked) return reply.code(403).send({ error: blocked });
       if (def.refPrefix) {
         let prefix = def.refPrefix as string;
         if (prefix === 'group') {
@@ -134,6 +152,8 @@ export async function crudRoutes(app: FastifyInstance) {
     if (!Object.keys(data).length) return reply.code(400).send({ error: 'Keine Felder' });
     const s = req.session!;
     return tx(req, async (db) => {
+      const blocked = def.guard && (await def.guard(db, id, data));
+      if (blocked) return reply.code(403).send({ error: blocked });
       const sets = Object.keys(data).map((c, i) => `${c} = $${i + 2}`);
       const row = (await db.query(`UPDATE ${def.table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, [id, ...Object.values(data)])).rows[0];
       if (!row) return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -148,6 +168,8 @@ export async function crudRoutes(app: FastifyInstance) {
     if (!def) return reply.code(404).send({ error: 'Unbekannter Objekttyp' });
     const s = req.session!;
     return tx(req, async (db) => {
+      const blocked = def.guard && (await def.guard(db, id, {}));
+      if (blocked) return reply.code(403).send({ error: blocked });
       if (def.softDelete) await db.query(`UPDATE ${def.table} SET archived_at = now() WHERE id = $1`, [id]);
       else await db.query(`DELETE FROM ${def.table} WHERE id = $1`, [id]);
       return { ok: true };

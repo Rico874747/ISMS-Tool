@@ -28,6 +28,12 @@ export const LABELS: Record<string, Record<string, string>> = {
   control_origin: { catalog: 'Katalog', own: 'eigen', ai: 'KI' },
   impl_origin: { manual: 'manuell', rule: 'Regel', inherited: 'geerbt', ai: 'KI' },
   rule_mode: { mandatory: 'Pflicht (automatisch zuordnen)', suggest: 'Vorschlag (Mensch entscheidet)' },
+  interview_status: { planned: 'geplant', in_progress: 'in Durchführung', in_review: 'im Review', completed: 'abgeschlossen' },
+  item_source: { requirement: 'Katalog', control: 'eigenes Control', measure: 'Massnahme', custom: 'eigener Prüfpunkt' },
+  build_mode: { manual: 'manuell', rule: 'Filterregel', mixed: 'gemischt' },
+  answer_status: { open: 'offen', done: 'beantwortet', skipped: 'übersprungen' },
+  hazard_origin: { best_practice: 'Best-Practice-Vorschlag', ai: 'KI-Vorschlag', manual: 'manuell' },
+  raci: { R: 'Responsible (Durchführung)', A: 'Accountable (Rechenschaft)', C: 'Consulted (Mitwirkung)', I: 'Informed (Information)' },
   tenant_type: { customer: 'Kunde', consulting: 'Beratungsmandat', template: 'Vorlage', demo: 'Demo' },
 };
 export const label = (group: keyof typeof LABELS, v?: string | number | null) => (v === null || v === undefined ? '' : LABELS[group][String(v)] ?? String(v));
@@ -46,6 +52,20 @@ export const F = {
     { key: 'ownership_pct', label: 'Beteiligung (%)', type: 'number', min: 0, max: 100, table: false },
     { key: 'consolidation', label: 'Konsolidierung', type: 'select', options: O.consolidation, table: false },
     { key: 'is_group_holding', label: 'Holding / Gruppenobergesellschaft', type: 'bool' },
+  ] as FieldDef[],
+  person: [
+    { key: 'name', label: 'Name', required: true },
+    { key: 'function', label: 'Funktion' },
+    { key: 'email', label: 'E-Mail' },
+    { key: 'legal_entity_id', label: 'Gesellschaft', type: 'ref', ref: 'legal_entity', refLabel: (r: any) => r.name },
+    { key: 'is_task_owner', label: 'Aufgabenträger ohne Login', type: 'bool', description: 'z.B. Interviewpartner, Zuständige für Massnahmen' },
+  ] as FieldDef[],
+  hazardCatalog: [
+    { key: 'code', label: 'Kürzel', required: true },
+    { key: 'name', label: 'Gefährdungskatalog', required: true },
+    { key: 'publisher', label: 'Herausgeber' },
+    { key: 'version', label: 'Version' },
+    { key: 'is_default', label: 'Standard in Interviews', type: 'bool' },
   ] as FieldDef[],
   user: [
     { key: 'display_name', label: 'Name', required: true },
@@ -71,6 +91,7 @@ export const F = {
     { key: 'category', label: 'Kategorie', type: 'select', options: O.hazard_category },
     { key: 'description', label: 'Beschreibung', type: 'textarea', table: false },
     { key: 'source', label: 'Quelle' },
+    { key: 'hazard_catalog_id', label: 'Katalog', type: 'ref', ref: 'hazard_catalog', refLabel: (r: any) => r.name, table: false },
   ] as FieldDef[],
   scenario: [
     { key: 'name', label: 'Szenario', required: true },
@@ -153,7 +174,8 @@ export const F = {
     { key: 'title', label: 'Massnahme', required: true },
     { key: 'description', label: 'Beschreibung', type: 'textarea', table: false },
     { ...leRef, required: true },
-    userRef('responsible_id', 'Verantwortlich'),
+    userRef('responsible_id', 'Verantwortlich (Login)'),
+    { key: 'responsible_person_id', label: 'Zuständig (Person)', type: 'ref', ref: 'person', refLabel: (r: any) => r.name },
     { key: 'due_date', label: 'Termin', type: 'date' },
     { key: 'priority', label: 'Priorität', type: 'select', options: O.priority },
     { key: 'status', label: 'Status', type: 'select', options: O.measure_status },

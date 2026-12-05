@@ -6,6 +6,7 @@ import { useApp } from '../ctx';
 import { CrudPage } from '../components/CrudPage';
 import { FieldInput, useRef, type FieldDef } from '../components/fields';
 import { F, O } from '../defs';
+import { RaciMatrix } from './Matrices';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -17,6 +18,7 @@ export function MasterData() {
         <Tabs.List>
           <Tabs.Tab value="organisation">Organisation</Tabs.Tab>
           <Tabs.Tab value="rollen">Rollen</Tabs.Tab>
+          <Tabs.Tab value="raci">RACI-Matrix</Tabs.Tab>
           <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
           <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
           <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
@@ -26,7 +28,8 @@ export function MasterData() {
         <Tabs.Panel value="organisation" pt="md">
           <Stack>
             <CrudPage entity="legal_entity" fields={F.legalEntity} title="Gesellschaften" description="Gruppe mit Gesellschaften; die Bedeutung (1 bis 3) gewichtet die konsolidierte Gruppensicht." />
-            <CrudPage entity="app_user" fields={F.user} title="Personen" description="Verantwortliche, Owner und Ansprechpartner. Ein Login vergeben Sie unter «Benutzer»." />
+            <CrudPage entity="person" fields={F.person} title="Personen" description="Interviewpartner und Zuständige für Massnahmen, auch ohne Login (Aufgabenträger). Benutzer mit Login erscheinen hier automatisch." />
+            <CrudPage entity="app_user" fields={F.user} title="Benutzer" description="Owner und Verantwortliche mit Login. Ein Login vergeben Sie unter «Benutzer und Mandanten»." />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="rollen" pt="md">
@@ -35,6 +38,7 @@ export function MasterData() {
             <CrudPage entity="org_role_assignment" fields={F.roleAssignment} title="Rollenzuweisungen" description="Wer hat welche Rolle, für welche Gesellschaft" />
           </Stack>
         </Tabs.Panel>
+        <Tabs.Panel value="raci" pt="md"><RaciMatrix /></Tabs.Panel>
         <Tabs.Panel value="profil" pt="md"><CompanyProfile /></Tabs.Panel>
         <Tabs.Panel value="risikomodell" pt="md"><RiskModel /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
@@ -53,7 +57,7 @@ export function MasterData() {
         <Tabs.Panel value="kataloge" pt="md">
           <Stack>
             <CrudPage entity="scenario_template" fields={F.scenario} title="Szenario-Katalog" />
-            <CrudPage entity="hazard" fields={F.hazard} title="Gefährdungskatalog" />
+            <HazardCatalogs />
           </Stack>
         </Tabs.Panel>
       </Tabs>
@@ -200,5 +204,40 @@ function GroupFields() {
       </Group>
       <CrudPage key={g.id} compact entity="asset_field_definition" query={`?asset_group_id=${g.id}`} fixed={{ asset_group_id: g.id }} fields={fields} />
     </Paper>
+  );
+}
+
+/** Gefaehrdungskataloge: BSI G 0 als Standard (schreibgeschuetzt), weitere einrichtbar */
+function HazardCatalogs() {
+  const { data, reload } = useApi<any[]>('/api/hazard-catalogs');
+  const [cid, setCid] = useState<string | null>(null);
+  const c = data?.find((x) => x.id === cid) ?? data?.[0];
+  return (
+    <Stack>
+      <CrudPage entity="hazard_catalog" fields={F.hazardCatalog} title="Gefährdungskataloge" onChange={reload}
+        description="BSI Elementare Gefährdungen (G 0) ist Standard und schreibgeschützt. Weitere Kataloge einrichten und im Interview auswählen." />
+      {c && (
+        <Paper withBorder p="md">
+          <Group justify="space-between" mb="sm">
+            <div><Title order={4}>Gefährdungen</Title>
+              {c.read_only && <Text size="sm" c="dimmed">Dieser Katalog ist schreibgeschützt und bleibt in seiner Originalform. Eigene Gefährdungen erfassen Sie in einem eigenen Katalog oder frei im Interview.</Text>}</div>
+            <Select data={(data ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.hazards})` }))} value={c.id} onChange={setCid} allowDeselect={false} />
+          </Group>
+          {c.read_only
+            ? <ReadOnlyHazards catalogId={c.id} />
+            : <CrudPage key={c.id} compact entity="hazard" query={`?hazard_catalog_id=${c.id}`} fixed={{ hazard_catalog_id: c.id }} fields={F.hazard.filter((f) => f.key !== 'hazard_catalog_id')} onChange={reload} />}
+        </Paper>
+      )}
+    </Stack>
+  );
+}
+
+function ReadOnlyHazards({ catalogId }: { catalogId: string }) {
+  const { data } = useApi<any[]>(`/api/e/hazard?hazard_catalog_id=${catalogId}`);
+  const rows = [...(data ?? [])].sort((a, b) => String(a.code).localeCompare(String(b.code), 'de', { numeric: true }));
+  return (
+    <Table striped verticalSpacing={3}>
+      <Table.Tbody>{rows.map((h) => <Table.Tr key={h.id}><Table.Td w={90}><Text size="sm" ff="monospace">{h.code}</Text></Table.Td><Table.Td>{h.name}</Table.Td><Table.Td><Text size="xs" c="dimmed">{O.hazard_category.find((o) => o.value === h.category)?.label}</Text></Table.Td></Table.Tr>)}</Table.Tbody>
+    </Table>
   );
 }

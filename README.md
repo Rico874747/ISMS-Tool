@@ -16,6 +16,8 @@ LUEG ist ein webbasiertes Informationssicherheits-Managementsystem für CISOs na
 | Risiken | Szenariobasiert: Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie (qualitativ), Controls mit Wirkung auf Wahrscheinlichkeit oder Auswirkung, Bewertung brutto/netto/Ziel mit Verlauf, rechnerischer Netto-Vorschlag, Restrisiko-Akzeptanz, Matrix und Mehrjahrestrend |
 | Controls | Eigene und aus Katalogen übernommene Controls (1:1 mit Text und verantwortlichen Rollen), Umsetzung und Erfüllungsgrad je Schutzobjekt, Akzeptanzkriterien, Mapping auf Normanforderungen, Anwendbarkeitsregeln je Gruppe/Klasse/Schutzbedarf (Pflicht oder Vorschlag), direkte Zuordnung «ISO x.y» am Schutzobjekt, Ausrollen auf viele Schutzobjekte, Umsetzungsmatrix als Heatmap |
 | Kataloge und SoA | Import mit Probelauf: eigene Excel-Vorlage, Massnahmen-Importvorlage des Kunden (Kapitel, Einträge, Attribute, Rollen/RACI) und JSON; Kataloge versioniert und je Mandant (lizenzierte Normtexte), wiederholbarer Import ohne Dubletten, SoA je Gesellschaft mit abgeleitetem Umsetzungsstand, SoA-Export als Excel, Abdeckung je Anforderung (Schutzobjekte, Ø Erfüllungsgrad) |
+| Interviews (Gap-Analyse) | Checklisten von Grund auf (Katalog nach Kapiteln, eigene Controls, offene Massnahmen, eigene Prüfpunkte) oder per Filterregel (Rolle und RACI-Buchstabe, Kapitel, Attribute, Schlüsselcontrols, Erfüllungsgrad), «Regel neu anwenden» mit Anzeige neuer und wegfallender Punkte, Vorlagen; Interview-Maske mit Kassetten-Navigation (⏮ ◀ ▶ ⏭, Alt+Pfeiltasten), Sprung zu, «nur offene», automatisches Speichern; Befund, Massnahmen zur Verbesserung (mehrere mit «+ Massnahme»), Erfüllungsgrad in 10-%-Schritten je Gesellschaft, Zuständigkeit (auch neue Person ohne Login), Termin, Priorität, Risiken und Gefährdungen (Vorschläge aus der Matrix, Katalog oder frei); Ergebnisse gelten ab dem Speichern und bleiben änderbar |
+| RACI und Gefährdungen | Standard-RACI je Control als Matrix (mindestens ein R, höchstens ein A; «D» der Vorlage = R), Gefährdungskataloge (BSI G 0 Standard und schreibgeschützt, weitere einrichtbar), Gefährdungsmatrix Anforderung × Gefährdung mit Best-Practice-Vorschlag ISO/IEC 27002:2022 → G 0, Bestätigen oder Verwerfen je Zeile/Spalte, Excel-Export |
 | Massnahmen | Mit Verantwortlichen, Terminen, Priorität, Fortschritt, Bezug zu Risiko, Control, Schutzobjekt |
 | KI | Modellneutrale Schnittstelle (Anthropic Claude oder OpenAI-kompatibel, z.B. lokales Ollama), strukturierte JSON-Antworten, Vorschläge für Szenariotext, Gefährdungen, Auswirkungen und Controls, jeder Vorschlag wird von einer Person übernommen oder verworfen, Protokoll jedes Aufrufs |
 | Nachvollziehbarkeit | Audit-Trail jeder Änderung mit alt/neu, logisches Löschen (Archivieren) |
@@ -51,7 +53,7 @@ cd web && npm install && npm run dev        # http://localhost:5173
 
 - Anmeldung über Microsoft Entra ID (SSO), feinere Rechte je Gesellschaft
 - Berichtsimport (Audit, Pentest, Schwachstellenscans) mit Befunden und Massnahmenvorschlägen
-- Interview-Checklisten mit Erfüllungsgrad
+- Abdeckungssicht je Gefährdung, KI-Vorschläge für die Gefährdungsmatrix
 - Gruppenrisiken mit gewichteter Konsolidierung, Risiko-Snapshots
 - Prompts als versionierte Daten, Datenrichtlinie und Maskierung je Mandant für die KI
 - OSCAL-, JSON- und XML-Austausch, Berichte als DOCX/PDF/PPTX

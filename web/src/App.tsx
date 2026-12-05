@@ -14,6 +14,10 @@ import { Measures } from './pages/Measures';
 import { MasterData } from './pages/MasterData';
 import { Admin } from './pages/Admin';
 import { Matrix } from './pages/Matrix';
+import { Interviews } from './pages/Interviews';
+import { InterviewMask } from './pages/InterviewMask';
+import { ChecklistEditor } from './pages/ChecklistEditor';
+import { HazardMatrix } from './pages/Matrices';
 
 export function App() {
   const { me } = useApp();
@@ -30,6 +34,11 @@ export function App() {
         <Route path="/controls/:id" element={<ControlDetail />} />
         <Route path="/kataloge" element={<Catalogs />} />
         <Route path="/umsetzung" element={<Matrix />} />
+        <Route path="/interviews" element={<Interviews />} />
+        <Route path="/interviews/t/:tab" element={<Interviews />} />
+        <Route path="/interviews/:id" element={<InterviewMask />} />
+        <Route path="/checklisten/:id" element={<ChecklistEditor />} />
+        <Route path="/gefaehrdungsmatrix" element={<HazardMatrix />} />
         <Route path="/massnahmen" element={<Measures />} />
         <Route path="/stammdaten/:tab?" element={<MasterData />} />
         <Route path="/verwaltung" element={<Admin />} />
