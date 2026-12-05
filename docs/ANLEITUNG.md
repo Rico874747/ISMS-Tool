@@ -162,6 +162,17 @@ Massnahmen › oben die **vordefinierten Ansichten** «Meine überfälligen», �
 
 **Gefährdungsmatrix**: Controls des Katalogs × Gefährdungen. **Best-Practice-Vorschlag laden** füllt die Zuordnung ISO/IEC 27002:2022 → BSI G 0 als offene Vorschläge (○); bestätigen oder verwerfen je Zeile, Spalte oder alle auf einmal, Zellen manuell setzen. Weitere Gefährdungskataloge richten Sie unter Stammdaten › Gefährdungen und Szenarien ein; BSI G 0 bleibt schreibgeschützt.
 
+### Assessments (Reifegrad, z.B. IKT-Minimalstandard)
+
+Menü «Assessments» › «Neues Assessment»: Titel, Katalog (z.B. IKT-Minimalstandard 2023), Gesellschaft und Soll-Wert (Vorgabe 2.6) wählen. Alle Anforderungen des Katalogs werden übernommen.
+
+- **Bewertung:** je Aktivität Tier 0–4 oder n/a wählen und im Kommentar begründen (bei n/a Pflicht). Gespeichert wird sofort. Über das Symbol rechts öffnet sich die Detailmaske mit Massnahmen, Zuständigkeit, Termin und Risiken.
+- **Excel übernehmen:** Ein ausgefülltes Assessment-Tool IKT-Minimalstandard (Excel des BACS) hochladen. Bewertung (Spalte D) und Kommentar (Spalte E) werden übernommen. n/a ohne Kommentar bleibt offen, weil die leere Vorlage überall n/a vorbelegt. Bereits bewertete Punkte werden nur mit «überschreiben» ersetzt.
+- **Resultate:** Berechnung wie im Assessment-Tool 1.11: Kategorie = Mittelwert der bewerteten Aktivitäten (n/a zählt nicht), Funktion = Mittelwert der Kategorien, Gesamtreife = Mittelwert der Funktionen; erfüllt, wenn Ist ≥ Soll. Netzdiagramme mit Ist, Ø und Soll. Soll-Werte je Kategorie lassen sich anpassen.
+- **Drucken / PDF:** «Assessment-Bericht» mit Kennzahlen, Bewertungsskala, Gesamtreife, je Funktion Tabelle und Netzdiagramm und allen Aktivitäten mit Bewertung, Priorität und Kommentar (Detail: mit Massnahmen).
+- Der Reifegrad fliesst als Tier × 25 % in SoA und Erfüllungsmatrix ein.
+- Die BWL-Priorisierung und die Referenzen je Aktivität stehen im OSCAL-Katalog `ikt-minimalstandard-2023_de.oscal.json`. Für bereits importierte IKT-Kataloge diese Datei erneut importieren.
+
 ### Risikoanalysen und Risikomodelle
 
 **Risikoanalysen** (Stammdaten › Risikoanalysen): eine unternehmensweite Analyse (z.B. «Cyber-Risiken Muster AG») für die Berichterstattung an die Geschäftsleitung und beliebig viele fachspezifische für ein Produkt, Projekt, eine Applikation oder einen Prozess. Jedes Risiko gehört zu genau einer Risikoanalyse. Der Schalter **Standard-Risikoanalyse** legt fest, welche die Übersicht beim Start zeigt (genau eine). Auf der Übersicht und unter Risiken schalten Sie oben rechts zwischen den Risikoanalysen um.
