@@ -1,3 +1,5 @@
+<img src="docs/branding/lueg-logo.svg" alt="LUEG – Alles im Blick. Immer einen Schritt voraus." width="420">
+
 # LUEG (Prototyp)
 
 **Alles im Blick. Immer einen Schritt voraus.**
