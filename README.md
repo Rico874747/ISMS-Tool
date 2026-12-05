@@ -1,6 +1,8 @@
-# ISMS-Tool (Prototyp)
+# LUEG (Prototyp)
 
-Webbasiertes Informationssicherheits-Managementsystem für CISOs nach ISO/IEC 27001/27002, mandantenfähig für KMU und Gruppen mit Gesellschaften. Läuft lokal auf Windows und macOS (Docker oder Podman) und später unverändert auf einem Server oder als SaaS.
+**Alles im Blick. Immer einen Schritt voraus.**
+
+LUEG ist ein webbasiertes Informationssicherheits-Managementsystem für CISOs nach ISO/IEC 27001/27002, mandantenfähig für KMU und Gruppen mit Gesellschaften. Läuft lokal auf Windows und macOS (Docker oder Podman) und später unverändert auf einem Server oder als SaaS.
 
 **Starten:** siehe [docs/ANLEITUNG.md](docs/ANLEITUNG.md). Kurzform: Docker Desktop installieren, `start-windows.bat` bzw. `start-mac.command` ausführen, http://localhost:3000 öffnen, Login `admin@example.ch` / `admin`.
 

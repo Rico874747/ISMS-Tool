@@ -58,7 +58,7 @@ async function main() {
   }
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
-  console.log(`ISMS-Tool läuft auf http://localhost:${config.port}`);
+  console.log(`LUEG läuft auf http://localhost:${config.port}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

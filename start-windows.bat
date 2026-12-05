@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo ISMS-Tool wird gestartet ...
+echo LUEG wird gestartet ...
 where docker >nul 2>nul
 if errorlevel 1 (
   echo.
@@ -22,7 +22,7 @@ echo Warte auf die Anwendung ...
 timeout /t 15 /nobreak >nul
 start http://localhost:3000
 echo.
-echo Das ISMS-Tool laeuft: http://localhost:3000
+echo LUEG laeuft: http://localhost:3000
 echo Anmeldung beim ersten Start: admin@example.ch / admin
 echo Zum Beenden: stop-windows.bat
 pause

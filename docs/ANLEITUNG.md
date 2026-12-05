@@ -1,4 +1,6 @@
-# Anleitung: ISMS-Tool auf Windows oder Mac starten
+# Anleitung: LUEG auf Windows oder Mac starten
+
+*LUEG – Alles im Blick. Immer einen Schritt voraus.*
 
 Diese Anleitung ist für Personen ohne Entwicklungserfahrung geschrieben. Sie brauchen etwa 20 Minuten, davon dauert das erste Starten allein 5 bis 10 Minuten.
 
@@ -6,7 +8,7 @@ Diese Anleitung ist für Personen ohne Entwicklungserfahrung geschrieben. Sie br
 
 | Software | Wozu | Kosten |
 |---|---|---|
-| **Docker Desktop** | Startet die Datenbank (PostgreSQL) und das ISMS-Tool in abgeschotteten «Containern». Sie müssen PostgreSQL nicht selbst installieren. | Gratis für Privatpersonen und Firmen unter 250 Mitarbeitenden und unter 10 Mio. USD Umsatz, sonst lizenzpflichtig |
+| **Docker Desktop** | Startet die Datenbank (PostgreSQL) und LUEG in abgeschotteten «Containern». Sie müssen PostgreSQL nicht selbst installieren. | Gratis für Privatpersonen und Firmen unter 250 Mitarbeitenden und unter 10 Mio. USD Umsatz, sonst lizenzpflichtig |
 | Alternative: **Podman Desktop** | Gleiche Aufgabe, vollständig Open Source | Gratis |
 | Ein Browser | Bedienung des Tools (Edge, Chrome, Firefox, Safari) | Gratis |
 

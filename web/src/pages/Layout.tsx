@@ -41,7 +41,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <Group h="100%" px="md" justify="space-between">
           <Group>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
-            <Text fw={700} c="indigo">ISMS-Tool</Text>
+            <div style={{ lineHeight: 1.1 }}><Text fw={800} c="indigo" size="lg" style={{ letterSpacing: 1.5 }}>LUEG</Text>
+              <Text size="10px" c="dimmed" visibleFrom="md">Alles im Blick. Immer einen Schritt voraus.</Text></div>
             {me && <Select size="xs" w={250} leftSection={<IconBuilding size={14} />} aria-label="Mandant" searchable={me.tenants.length > 6}
               data={TENANT_GROUPS.map(([type, groupLabel]) => ({ group: groupLabel, items: me.tenants.filter((t) => t.type === type).map((t) => ({ value: t.id, label: t.name })) })).filter((g) => g.items.length)}
               value={me.tenantId} onChange={(v) => v && v !== me.tenantId && switchTenant(v)} allowDeselect={false} />}

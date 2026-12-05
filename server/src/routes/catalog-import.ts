@@ -26,7 +26,7 @@ const ISO_CHAPTERS: [string, string, number][] = [
 
 export async function buildTemplate(): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'ISMS-Tool';
+  wb.creator = 'LUEG';
   const info = wb.addWorksheet('Anleitung');
   info.columns = [{ width: 110 }];
   [

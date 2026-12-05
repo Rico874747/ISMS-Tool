@@ -1,4 +1,4 @@
-# ISMS-Tool: Datenbank und Anwendung
+# LUEG (ISMS): Datenbank und Anwendung
 # Start:  docker compose up -d --build     Stopp: docker compose down
 # Einstellungen in der Datei .env (Vorlage: .env.example)
 name: isms-tool

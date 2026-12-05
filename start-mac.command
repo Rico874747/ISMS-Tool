@@ -1,6 +1,6 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-echo "ISMS-Tool wird gestartet ..."
+echo "LUEG wird gestartet ..."
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker wurde nicht gefunden. Bitte zuerst Docker Desktop oder Podman Desktop installieren und starten."
   echo "Anleitung: docs/ANLEITUNG.md"
@@ -20,6 +20,6 @@ for i in $(seq 1 60); do
 done
 open http://localhost:3000
 echo ""
-echo "Das ISMS-Tool laeuft: http://localhost:3000"
+echo "LUEG laeuft: http://localhost:3000"
 echo "Anmeldung beim ersten Start: admin@example.ch / admin"
 echo "Zum Beenden: stop-mac.command"
