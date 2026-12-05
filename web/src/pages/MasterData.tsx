@@ -19,19 +19,19 @@ export function MasterData() {
   return (
     <Stack>
       <Title order={2}>Stammdaten</Title>
-      <Tabs value={tab ?? 'organisation'} onChange={(v) => nav(`/stammdaten/${v}`)} keepMounted={false}>
+      <Tabs value={tab ?? 'profil'} onChange={(v) => nav(`/stammdaten/${v}`)} keepMounted={false}>
         <Tabs.List>
+          <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
           <Tabs.Tab value="organisation">Organisation</Tabs.Tab>
           <Tabs.Tab value="rollen">Rollen</Tabs.Tab>
           <Tabs.Tab value="raci">RACI-Matrix</Tabs.Tab>
-          <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
+          <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
           <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
-          <Tabs.Tab value="attribute">Attribute</Tabs.Tab>
-          <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
-          <Tabs.Tab value="bcm">BCM</Tabs.Tab>
-          <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
+          <Tabs.Tab value="bcm">BCM</Tabs.Tab>
+          <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
+          <Tabs.Tab value="attribute">Attribute</Tabs.Tab>
           <Tabs.Tab value="berichte">Berichte</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="organisation" pt="md">
