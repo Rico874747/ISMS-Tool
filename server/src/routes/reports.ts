@@ -95,12 +95,12 @@ async function biaReport(db: Db, p: Record<string, any>, scope: Scope) {
   }
   body.push({ _sec: 'bia.signatures' });
   if (b.review_note) body.push({ text: 'Hinweis der Prüfung', style: 'h2', headlineLevel: 1 }, { text: b.review_note });
-  body.push(signatures([{ role: 'Begleitet und geprüft (Berater / BCM)', name: b.bcm_name, note: 'Methodik und Vollständigkeit geprüft.' },
+  body.push(signatures([{ role: 'Prüfung/Review BCM-Verantwortliche/r', name: b.bcm_name, note: 'Methodik und Vollständigkeit geprüft.' },
     { role: 'Genehmigt (Prozessverantwortliche/r)', name: b.approved_person_name ?? b.owner_name, note: 'Genehmigt die Beurteilung, die Wiederanlaufparameter und den Notfallablauf.' }], '6  Prüfung und Genehmigung'));
   return {
     subtitle: `${b.ref_code} Version ${b.version_no} · ${b.asset_name}`,
     facts: [['BIA', `${b.ref_code} ${b.title}, Version ${b.version_no}`], ['Geschäftsprozess', `${b.asset_ref} ${b.asset_name}`], ['Gesellschaft', txt(b.legal_entity_name)],
-      ['Prozessverantwortliche/r', txt(b.owner_name)], ['Begleitung / Prüfung', txt(b.bcm_name)],
+      ['Prozessverantwortliche/r', txt(b.owner_name)], ['Prüfung/Review BCM-Verantwortliche/r', txt(b.bcm_name)],
       ['Status', `${bl('status', b.status)}${b.approved_at ? `, genehmigt am ${fmtDate(b.approved_at)} durch ${b.approved_person_name ?? b.owner_name ?? ''}` : ''}`],
       ['Nächste Überprüfung', fmtDate(b.next_review_at)]] as [string, string][],
     body, objectId: b.id as string, draft: b.status !== 'approved',

@@ -84,7 +84,7 @@ function NewBia({ opened, onClose, onCreated }: { opened: boolean; onClose: () =
         <Select label="Geschäftsprozess" required searchable data={procs} value={v.asset_id ?? null} onChange={(x) => setV({ ...v, asset_id: x })}
           description="Prozesse stammen aus den Schutzobjekten (Gruppe Prozesse). Vorhandene BCM-Werte werden übernommen." />
         <Select label="Prozessverantwortliche/r (genehmigt)" searchable clearable data={personOpts} value={v.owner_person_id ?? null} onChange={(x) => setV({ ...v, owner_person_id: x })} />
-        <Select label="Begleitung und Prüfung (Berater bzw. BCM)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} onChange={(x) => setV({ ...v, bcm_person_id: x })} />
+        <Select label="Prüfung/Review BCM-Verantwortliche/r" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} onChange={(x) => setV({ ...v, bcm_person_id: x })} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Abbrechen</Button>
           <Button disabled={!v.asset_id} onClick={async () => { try { const r = await post('/api/bias', v); onClose(); onCreated(r.id); } catch (e) { notifyError(e); } }}>Anlegen</Button>
@@ -185,7 +185,7 @@ function StepProcess({ data, id, ro, reload, personOpts, next }: StepProps) {
           <Stack>
             <TextInput label="Bezeichnung der BIA" value={v.title ?? ''} readOnly={ro} onChange={(e) => set('title', e.currentTarget.value)} />
             <Select label="Prozessverantwortliche/r (genehmigt)" searchable clearable data={personOpts} value={v.owner_person_id ?? null} readOnly={ro} onChange={(x) => set('owner_person_id', x)} />
-            <Select label="Begleitung und Prüfung (Berater bzw. BCM)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} readOnly={ro} onChange={(x) => set('bcm_person_id', x)} />
+            <Select label="Prüfung/Review BCM-Verantwortliche/r" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} readOnly={ro} onChange={(x) => set('bcm_person_id', x)} />
             {ta('peak_times', 'Spitzenzeiten und kritische Termine', 'z.B. Monatsende, Jahresabschluss, Saison; in diesen Zeiten wirkt ein Ausfall stärker')}
           </Stack>
         </Grid.Col>
@@ -564,7 +564,7 @@ function StepApproval({ data, id, ro, reload, personOpts }: StepProps) {
     <Paper withBorder p="md">
       <Title order={4} mb="xs">Prüfung und Genehmigung</Title>
       <Text size="sm" c="dimmed" mb="md">Die BIA wird mit dem Prozessverantwortlichen erarbeitet, in Begleitung des Beraters oder selbständig. Zum Schluss wird sie zur Prüfung eingereicht;
-        der Berater prüft Methodik und Vollständigkeit, und die bzw. der Prozessverantwortliche genehmigt die Beurteilung. Die genehmigte Version ist eingefroren;
+        die bzw. der BCM-Verantwortliche prüft Methodik und Vollständigkeit (Review), und die bzw. der Prozessverantwortliche genehmigt die Beurteilung. Die genehmigte Version ist eingefroren;
         die jährliche Überprüfung startet als neue Version.</Text>
       <Grid>
         <Grid.Col span={{ base: 12, md: 5 }}>
@@ -604,7 +604,7 @@ function StepApproval({ data, id, ro, reload, personOpts }: StepProps) {
                 </Group>
               </>
             )}
-            {ro && <Text size="sm" c="dimmed">Der BIA-Bericht mit Unterschriftsfeldern für Berater und Prozessverantwortliche/n lässt sich oben mit «Drucken / PDF» erstellen.</Text>}
+            {ro && <Text size="sm" c="dimmed">Der BIA-Bericht mit Unterschriftsfeldern für BCM-Verantwortliche/n und Prozessverantwortliche/n lässt sich oben mit «Drucken / PDF» erstellen.</Text>}
           </Stack>
         </Grid.Col>
       </Grid>
