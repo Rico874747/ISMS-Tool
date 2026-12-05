@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="LUEG"><title>LUEG</title><g transform="translate(0 0) scale(1)">
+<path d="M50 5 L88 19 V47 C88 72 72 88 50 96 C28 88 12 72 12 47 V19 Z" fill="#0F2A44"/>
+<path d="M22 51 Q50 24 78 51 Q50 78 22 51 Z" fill="#fff"/>
+<circle cx="50" cy="51" r="12" fill="#14B8A6"/><circle cx="50" cy="51" r="5" fill="#0F2A44"/>
+<circle cx="54" cy="46.5" r="2.4" fill="#fff"/></g></svg>
