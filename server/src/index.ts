@@ -40,6 +40,7 @@ async function main() {
     const e = err as { statusCode?: number; message: string; code?: string };
     // Datenbankfehler verstaendlich machen
     if (e.code === '23505') return reply.code(409).send({ error: 'Eintrag existiert bereits' });
+    if (e.code === '23514' && !e.message.includes('constraint')) return reply.code(400).send({ error: e.message });
     if (e.code === '23503') return reply.code(409).send({ error: 'Eintrag wird noch verwendet oder Verweis ungültig' });
     return reply.code(e.statusCode ?? 500).send({ error: e.message });
   });

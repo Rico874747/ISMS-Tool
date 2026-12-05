@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Grid, Group, NumberInput, Paper, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Grid, Group, NumberInput, Paper, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { useApi, put, run } from '../api';
 import { useApp } from '../ctx';
 import { CrudPage } from '../components/CrudPage';
@@ -11,6 +11,8 @@ import { RaciMatrix } from './Matrices';
 export function MasterData() {
   const { tab } = useParams();
   const nav = useNavigate();
+  const { me } = useApp();
+  const single = me?.tenant?.structure === 'single';
   return (
     <Stack>
       <Title order={2}>Stammdaten</Title>
@@ -27,7 +29,11 @@ export function MasterData() {
         </Tabs.List>
         <Tabs.Panel value="organisation" pt="md">
           <Stack>
-            <CrudPage entity="legal_entity" fields={F.legalEntity} title="Gesellschaften" description="Gruppe mit Gesellschaften; die Bedeutung (1 bis 3) gewichtet die konsolidierte Gruppensicht." />
+            {single
+              ? <CrudPage entity="legal_entity" fields={F.firm} title="Firma" canCreate={false} canDelete={false}
+                  description="Einzelfirma ohne Gruppenstruktur. Branche und weitere Angaben im Reiter Unternehmensprofil. Für einen weiteren Kunden legen Sie einen neuen Mandanten an." />
+              : <CrudPage entity="legal_entity" fields={F.legalEntity} title="Gesellschaften" description="Gesellschaften dieser Gruppe; die Bedeutung (1 bis 3) gewichtet die konsolidierte Gruppensicht."
+                  modalNote={<Alert color="blue" p="xs">Nur für Gesellschaften dieser Gruppe. Neuer Kunde? <Anchor size="sm" onClick={() => nav('/verwaltung?neu=1')}>Neuen Mandanten anlegen</Anchor></Alert>} />}
             <CrudPage entity="person" fields={F.person} title="Personen" description="Interviewpartner und Zuständige für Massnahmen, auch ohne Login (Aufgabenträger). Benutzer mit Login erscheinen hier automatisch." />
             <CrudPage entity="app_user" fields={F.user} title="Benutzer" description="Owner und Verantwortliche mit Login. Ein Login vergeben Sie unter «Benutzer und Mandanten»." />
           </Stack>

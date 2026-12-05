@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Group, Modal, NumberInput, Select, Stack, TextInput, Textarea, ColorInput, Text } from '@mantine/core';
 import { get, post, put, run } from '../api';
 
@@ -92,9 +92,9 @@ export function formatDate(v: any) {
 }
 
 /** Modal zum Erfassen oder Bearbeiten eines Objekts der generischen API */
-export function EntityModal({ entity, fields, opened, onClose, initial, onSaved, title, fixed }: {
+export function EntityModal({ entity, fields, opened, onClose, initial, onSaved, title, fixed, note }: {
   entity: string; fields: FieldDef[]; opened: boolean; onClose: () => void; initial?: any; onSaved?: (row: any) => void;
-  title?: string; fixed?: Record<string, any>;
+  title?: string; fixed?: Record<string, any>; note?: ReactNode;
 }) {
   const [values, setValues] = useState<Record<string, any>>({});
   const [busy, setBusy] = useState(false);
@@ -115,6 +115,7 @@ export function EntityModal({ entity, fields, opened, onClose, initial, onSaved,
   return (
     <Modal opened={opened} onClose={onClose} title={title ?? (initial?.id ? 'Bearbeiten' : 'Neu erfassen')} size="lg">
       <Stack gap="sm">
+        {!initial?.id && note}
         {fields.map((f) => (
           <FieldInput key={f.key} f={f} value={values[f.key]} values={values} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />
         ))}

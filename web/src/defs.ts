@@ -34,7 +34,9 @@ export const LABELS: Record<string, Record<string, string>> = {
   answer_status: { open: 'offen', done: 'beantwortet', skipped: 'übersprungen' },
   hazard_origin: { best_practice: 'Best-Practice-Vorschlag', ai: 'KI-Vorschlag', manual: 'manuell' },
   raci: { R: 'Responsible (Durchführung)', A: 'Accountable (Rechenschaft)', C: 'Consulted (Mitwirkung)', I: 'Informed (Information)' },
-  tenant_type: { customer: 'Kunde', consulting: 'Beratungsmandat', template: 'Vorlage', demo: 'Demo' },
+  tenant_structure: { group: 'Konzerngruppe', single: 'Einzelfirma' },
+  engagement_status: { running: 'laufend', completed: 'abgeschlossen' },
+  tenant_type: { customer: 'eigene Organisation', consulting: 'Beratungsmandat', template: 'Vorlage', demo: 'Demo' },
 };
 export const label = (group: keyof typeof LABELS, v?: string | number | null) => (v === null || v === undefined ? '' : LABELS[group][String(v)] ?? String(v));
 export const O = Object.fromEntries(Object.entries(LABELS).map(([k, m]) => [k, opts(m)])) as Record<keyof typeof LABELS, Opt[]>;
@@ -52,6 +54,18 @@ export const F = {
     { key: 'ownership_pct', label: 'Beteiligung (%)', type: 'number', min: 0, max: 100, table: false },
     { key: 'consolidation', label: 'Konsolidierung', type: 'select', options: O.consolidation, table: false },
     { key: 'is_group_holding', label: 'Holding / Gruppenobergesellschaft', type: 'bool' },
+  ] as FieldDef[],
+  firm: [
+    { key: 'name', label: 'Firmenname', required: true },
+    { key: 'country', label: 'Land' },
+    { key: 'employee_class', label: 'Grössenklasse Mitarbeitende (optional)', type: 'select', options: ['1', '2', '3'] },
+  ] as FieldDef[],
+  engagement: [
+    { key: 'title', label: 'Auftrag', required: true },
+    { key: 'start_date', label: 'Beginn', type: 'date' },
+    { key: 'end_date', label: 'Geplantes Ende', type: 'date' },
+    { key: 'client_contact_person_id', label: 'Ansprechperson beim Kunden', type: 'ref', ref: 'person', refLabel: (r: any) => r.name },
+    { key: 'status', label: 'Status', type: 'select', options: O.engagement_status },
   ] as FieldDef[],
   person: [
     { key: 'name', label: 'Name', required: true },

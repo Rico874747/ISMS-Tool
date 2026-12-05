@@ -5,8 +5,8 @@ export interface Me {
   user: { id: string; email: string; display_name: string };
   tenantId: string;
   role: string;
-  tenants: { id: string; name: string; role: string; type: string }[];
-  tenant?: { id: string; name: string; role: string; type: string };
+  tenants: { id: string; name: string; role: string; type: string; structure?: 'group' | 'single' }[];
+  tenant?: { id: string; name: string; role: string; type: string; structure?: 'group' | 'single' };
   aiEnabled: boolean;
 }
 

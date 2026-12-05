@@ -10,10 +10,19 @@ const one = async (db: Db, sql: string, params: unknown[]): Promise<Row> => (awa
 export const LEVEL_COLORS: Record<string, string> = { tief: '#2f9e44', mittel: '#f59f00', hoch: '#f76707', 'sehr hoch': '#e03131' };
 
 /** Standard-Stammdaten fuer einen neuen Mandanten (Datenmodell v1.0). Alles ist danach im Tool anpassbar. */
-export async function seedTenantDefaults(db: Db, tenantId: string, legalEntityName: string) {
+/** Erste Gesellschaft: Holding einer Gruppe oder einzige Gesellschaft einer Einzelfirma (ohne Gruppenfelder). */
+export async function insertMainEntity(db: Db, T: string, e: MainEntity) {
+  const single = e.single ?? false;
+  const le = await one(db, `INSERT INTO legal_entity (tenant_id, name, country, is_group_holding, group_importance, employee_class) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+    [T, e.name, e.country || 'CH', !single, single ? null : 3, e.employee_class ?? null]);
+  await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id, industry) VALUES ($1,$2,$3)`, [T, le.id, e.industry ?? null]);
+  return le.id as string;
+}
+export interface MainEntity { name: string; country?: string | null; industry?: string | null; employee_class?: number | null; single?: boolean }
+
+export async function seedTenantDefaults(db: Db, tenantId: string, main: string | MainEntity) {
   const T = tenantId;
-  const le = await one(db, `INSERT INTO legal_entity (tenant_id, name, country, is_group_holding, group_importance) VALUES ($1,$2,'CH',true,3) RETURNING id`, [T, legalEntityName]);
-  await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, le.id]);
+  const le = { id: await insertMainEntity(db, T, typeof main === 'string' ? { name: main } : main) };
 
   const scale = async (name: string, type: string, levels: [number, string, string, string][]) => {
     const s = await one(db, `INSERT INTO scale (tenant_id, name, type) VALUES ($1,$2,$3) RETURNING id`, [T, name, type]);
@@ -223,8 +232,19 @@ export interface NewTenantOptions {
   /** Controls, Akzeptanzkriterien und Anwendbarkeitsregeln der Vorlage mitkopieren */
   copyControls?: boolean;
   licenseNote?: string | null;
-  /** Gesellschaften; die erste ist die Holding bzw. die einzige Gesellschaft */
+  /** Gesellschaften; die erste ist die Holding bzw. die einzige Gesellschaft (einfache Form) */
   legalEntities?: string[];
+  /** Struktur: Konzerngruppe oder Einzelfirma (F-M1) */
+  structure?: 'group' | 'single';
+  industry?: string | null;
+  /** Holding bzw. einzige Gesellschaft mit Angaben */
+  main?: MainEntity | null;
+  /** Tochtergesellschaften einer Gruppe; parent = Index einer frueheren Tochter, sonst Holding */
+  subsidiaries?: Subsidiary[];
+  /** Mandatsangaben (nur Beratungsmandat) */
+  engagement?: { title: string; start_date?: string | null; end_date?: string | null; contact?: { name: string; function?: string | null; email?: string | null } | null } | null;
+  /** Kundenkontakte ohne Login (Interviewpartner, Aufgabentraeger) */
+  contacts?: { name: string; function?: string | null; email?: string | null }[];
   ownerIdentityId?: string | null;
   demo?: boolean;
 }
@@ -257,30 +277,51 @@ export async function addMember(db: Db, tenantId: string, identityId: string, ro
 }
 
 /** Neuen Mandanten anlegen: Standard-Stammdaten oder Kopie einer Vorlage, optional Kataloge (Lizenz vorausgesetzt). */
+export interface Subsidiary { name: string; country?: string | null; parent?: number | null; ownership_pct?: number | null; group_importance?: number | null; consolidation?: string | null; employee_class?: number | null }
+
 export async function createTenant(name: string, adminIdentityId: string, opt: NewTenantOptions = {}) {
   const slug = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).slice(2, 6);
   const entities = (opt.legalEntities ?? []).map((s) => s.trim()).filter(Boolean);
   const type = opt.demo ? 'demo' : opt.type ?? 'customer';
   return withAdmin(async (db) => {
-    const t = await one(db, `INSERT INTO tenant (name, slug, type, owner_identity_id, created_from_template_id, license_note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [name, slug, type, opt.ownerIdentityId ?? null, opt.templateTenantId ?? null, opt.licenseNote ?? null]);
+    const structure = opt.structure ?? 'group';
+    const single = structure === 'single';
+    const t = await one(db, `INSERT INTO tenant (name, slug, type, owner_identity_id, created_from_template_id, license_note, structure, industry) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [name, slug, type, opt.ownerIdentityId ?? null, opt.templateTenantId ?? null, opt.licenseNote ?? null, structure, opt.industry ?? opt.main?.industry ?? null]);
     const T = t.id as string;
     const userId = await addMember(db, T, adminIdentityId, 'admin');
     let copied: Record<string, number> = {};
     // Mandantenkontext fuer Audit-Trail und current_tenant()-Defaults
     await db.query(`SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)`, [T, userId]);
     let holding: string;
+    const main: MainEntity = { ...(opt.main ?? { name: opt.demo ? 'Muster Holding AG' : entities[0] ?? name }), single };
+    if (!main.industry) main.industry = opt.industry ?? null;
     if (opt.templateTenantId) {
-      const le = await one(db, `INSERT INTO legal_entity (tenant_id, name, country, is_group_holding, group_importance) VALUES ($1,$2,'CH',true,3) RETURNING id`, [T, entities[0] ?? name]);
-      await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, le.id]);
-      holding = le.id;
+      holding = await insertMainEntity(db, T, main);
       copied = await copyTenantContent(db, opt.templateTenantId, T, { masterData: true, catalogVersionIds: [], controls: false });
     } else {
-      holding = await seedTenantDefaults(db, T, opt.demo ? 'Muster Holding AG' : entities[0] ?? name);
+      holding = await seedTenantDefaults(db, T, main);
     }
-    for (const le of entities.slice(1)) {
-      const r = await one(db, `INSERT INTO legal_entity (tenant_id, name, parent_id, country, group_importance) VALUES ($1,$2,$3,'CH',2) RETURNING id`, [T, le, holding]);
-      await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, r.id]);
+    // Tochtergesellschaften (nur Gruppe): aus der einfachen Namensliste oder mit Angaben
+    const subs: Subsidiary[] = single ? [] : opt.subsidiaries?.length ? opt.subsidiaries : entities.slice(1).map((n) => ({ name: n, group_importance: 2 }));
+    const subIds: string[] = [];
+    for (const sub of subs) {
+      if (!sub.name?.trim()) continue;
+      const parent = sub.parent != null && subIds[sub.parent] ? subIds[sub.parent] : holding;
+      const r = await one(db, `INSERT INTO legal_entity (tenant_id, name, parent_id, country, ownership_pct, group_importance, consolidation, employee_class)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [T, sub.name.trim(), parent, sub.country || 'CH', sub.ownership_pct ?? null, sub.group_importance ?? 2, sub.consolidation || 'full', sub.employee_class ?? null]);
+      await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id, industry) VALUES ($1,$2,$3)`, [T, r.id, main.industry ?? null]);
+      subIds.push(r.id);
+    }
+    // Kundenkontakte ohne Login und Mandatsangaben
+    const addPerson = async (c: { name: string; function?: string | null; email?: string | null }) => (await one(db,
+      `INSERT INTO person (tenant_id, name, function, email, legal_entity_id, is_task_owner) VALUES ($1,$2,$3,$4,$5,true) RETURNING id`,
+      [T, c.name.trim(), c.function || null, c.email || null, holding])).id as string;
+    for (const c of opt.contacts ?? []) if (c.name?.trim()) await addPerson(c);
+    if (opt.engagement?.title?.trim()) {
+      const contact = opt.engagement.contact?.name?.trim() ? await addPerson(opt.engagement.contact) : null;
+      await db.query(`INSERT INTO engagement (tenant_id, partner_identity_id, title, start_date, end_date, client_contact_person_id) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [T, opt.ownerIdentityId ?? adminIdentityId, opt.engagement.title.trim(), opt.engagement.start_date || null, opt.engagement.end_date || null, contact]);
     }
     const catalogs = opt.catalogVersionIds ?? [];
     const src = opt.catalogSourceTenantId ?? opt.templateTenantId;

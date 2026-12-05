@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.js';
 import { withAdmin, withTenant, type Db } from './db.js';
-import { addMember, createTenant, ensureIdentity } from './seed.js';
+import { addMember, createTenant, ensureIdentity, type MainEntity, type NewTenantOptions, type Subsidiary } from './seed.js';
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
@@ -70,7 +70,7 @@ const ROLE_SQL = `SELECT r.name FROM role_assignment ra JOIN role r ON r.id = ra
 
 /** Mitgliedschaften einer Identitaet mit Mandantentyp und Rolle. */
 async function memberships(db: Db, identityId: string) {
-  const rows = (await db.query(`SELECT t.id, t.name, t.type, m.app_user_id AS user_id FROM tenant_membership m JOIN tenant t ON t.id = m.tenant_id
+  const rows = (await db.query(`SELECT t.id, t.name, t.type, t.structure, m.app_user_id AS user_id FROM tenant_membership m JOIN tenant t ON t.id = m.tenant_id
      JOIN app_user u ON u.id = m.app_user_id AND u.archived_at IS NULL AND u.active
     WHERE m.identity_id = $1 AND t.status = 'active'
       AND (m.valid_from IS NULL OR m.valid_from <= current_date) AND (m.valid_until IS NULL OR m.valid_until >= current_date)
@@ -162,11 +162,22 @@ export async function authRoutes(app: FastifyInstance) {
     const b = req.body as {
       name: string; type?: string; templateTenantId?: string | null; catalogVersionIds?: string[]; copyControls?: boolean;
       licenseConfirmed?: boolean; licenseNote?: string; legalEntities?: string[];
+      structure?: 'group' | 'single'; industry?: string | null; main?: MainEntity | null; subsidiaries?: Subsidiary[];
+      engagement?: NewTenantOptions['engagement']; contacts?: NewTenantOptions['contacts'];
       invites?: { email: string; displayName?: string; role?: string }[];
     };
     if (!b.name?.trim()) return reply.code(400).send({ error: 'Name fehlt' });
     const type = (b.type ?? 'customer') as 'customer' | 'consulting' | 'demo' | 'template';
-    if (!['customer', 'consulting', 'template'].includes(type)) return reply.code(400).send({ error: 'Unbekannter Mandantentyp' });
+    if (!['customer', 'consulting', 'template', 'demo'].includes(type)) return reply.code(400).send({ error: 'Unbekannter Mandantentyp' });
+    const structure = b.structure ?? 'group';
+    if (!['group', 'single'].includes(structure)) return reply.code(400).send({ error: 'Struktur: Konzerngruppe oder Einzelfirma' });
+    if (b.main && !b.main.name?.trim()) return reply.code(400).send({ error: structure === 'single' ? 'Firmenname fehlt' : 'Name der Holding fehlt' });
+    if (structure === 'group' && b.main && !(b.subsidiaries ?? []).some((x) => x.name?.trim())) return reply.code(400).send({ error: 'Eine Gruppe braucht mindestens eine Tochtergesellschaft' });
+    if (type === 'consulting' && b.engagement !== undefined && !b.engagement?.title?.trim()) return reply.code(400).send({ error: 'Auftrag des Beratungsmandats fehlt' });
+    for (const x of b.subsidiaries ?? []) {
+      if (x.ownership_pct != null && (x.ownership_pct < 0 || x.ownership_pct > 100)) return reply.code(400).send({ error: `Beteiligung ${x.name}: 0 bis 100 %` });
+      if (x.group_importance != null && ![1, 2, 3].includes(Number(x.group_importance))) return reply.code(400).send({ error: `Bedeutung ${x.name}: 1 bis 3` });
+    }
     const catalogs = b.catalogVersionIds ?? [];
     if ((catalogs.length || b.copyControls) && !b.licenseConfirmed) return reply.code(400).send({ error: 'Bitte bestätigen, dass die Lizenz die Nutzung der Kataloge für diesen Mandanten abdeckt' });
     const S = req.session!;
@@ -182,6 +193,8 @@ export async function authRoutes(app: FastifyInstance) {
     const t = await createTenant(b.name.trim(), S.identityId, {
       type, templateTenantId: b.templateTenantId || null, catalogSourceTenantId: source, catalogVersionIds: catalogs,
       copyControls: !!b.copyControls, licenseNote, legalEntities: b.legalEntities, ownerIdentityId: S.identityId,
+      structure, industry: b.industry ?? null, main: b.main ? { ...b.main, name: b.main.name.trim() } : null, subsidiaries: b.subsidiaries,
+      engagement: type === 'consulting' ? b.engagement ?? null : null, contacts: b.contacts,
     });
     // Einladungen: Konto anlegen (Startpasswort) oder bestehende Identitaet aufnehmen
     const invited = await withAdmin(async (db) => {

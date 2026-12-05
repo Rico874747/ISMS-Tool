@@ -21,7 +21,7 @@ const NAV = [
   { to: '/stammdaten', label: 'Stammdaten', icon: IconSettings },
 ];
 
-const TENANT_GROUPS: [string, string][] = [['customer', 'Kunden'], ['consulting', 'Beratungsmandate'], ['template', 'Vorlagen'], ['demo', 'Demo']];
+const TENANT_GROUPS: [string, string][] = [['customer', 'Eigene Organisation'], ['consulting', 'Beratungsmandate'], ['template', 'Vorlagen'], ['demo', 'Demo']];
 const TYPE_COLOR: Record<string, string> = { consulting: 'orange', template: 'grape', demo: 'gray' };
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -51,8 +51,8 @@ export function Layout({ children }: { children: ReactNode }) {
             {tenant && tenant.type !== 'customer' && <Badge variant="light" color={TYPE_COLOR[tenant.type] ?? 'gray'}>{label('tenant_type', tenant.type)}</Badge>}
           </Group>
           <Group>
-            <Select size="xs" w={260} placeholder="Alle Gesellschaften (konsolidiert)" clearable
-              data={entities.map((e) => ({ value: e.id, label: e.name }))} value={le} onChange={setLe} />
+            {tenant?.structure !== 'single' && <Select size="xs" w={260} placeholder="Alle Gesellschaften (konsolidiert)" clearable
+              data={entities.map((e) => ({ value: e.id, label: e.name }))} value={le} onChange={setLe} />}
             <Menu>
               <Menu.Target><Button variant="subtle" size="xs" leftSection={<IconUser size={14} />}>{me?.user.display_name}</Button></Menu.Target>
               <Menu.Dropdown>

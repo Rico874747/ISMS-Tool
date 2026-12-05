@@ -84,10 +84,16 @@ Ab dem zweiten Mal genügt meist ein Doppelklick auf `start-mac.command` (beim e
 
 Für jeden Beratungskunden legen Sie einen eigenen Mandanten an, statt im Konzernmandanten zu arbeiten. Ein Konto (E-Mail und Passwort) gilt für alle Mandanten, in denen Sie Mitglied sind.
 
-1. **Benutzer und Mandanten** › **Neuer Mandant**: Name, Typ **Beratungsmandat**.
-2. **Vorlage und Kataloge**: Stammdaten als Standard oder als Kopie eines bestehenden Mandanten bzw. einer Vorlage (Skalen, Risikomodell, Gruppen, Klassen, Rollen, Gefährdungen, Szenarien). Kataloge wie ISO/IEC 27002 können mitkopiert werden, wenn Ihre Lizenz das abdeckt; die Bestätigung und die Lizenzquelle werden am Mandanten festgehalten. Aus einer Vorlage lassen sich auch Controls, Akzeptanzkriterien und Regeln übernehmen.
-3. **Gesellschaften**: eine oder mehrere (die erste ist die Holding).
-4. **Einladungen**: Ansprechpersonen beim Kunden mit Rolle. Neue Konten erhalten ein Startpasswort, das nur einmal angezeigt wird.
+1. **Benutzer und Mandanten** › **Neuer Mandant** › **Grundtyp**: zuerst die Struktur, dann das Verhältnis.
+   - **Konzerngruppe**: Holding mit Tochtergesellschaften, mit Gewichtung und konsolidierter Gruppensicht.
+   - **Einzelfirma**: eine Firma ohne Gruppenstruktur, z.B. für eine Risikoanalyse oder ein Interview. Die Struktur wird beim Anlegen festgelegt und später nicht umgewandelt.
+   - Verhältnis: **Beratungsmandat**, **eigene Organisation** oder **Demo** (leerer Mandant zum Ausprobieren).
+2. **Firma** bzw. **Gruppe**: Bei einer Einzelfirma Firmenname, Land und Branche; daraus entsteht genau eine Gesellschaft. Bei einer Gruppe Name der Gruppe, Holding (Name, Land, Branche) und mindestens eine Tochter mit übergeordneter Gesellschaft, Beteiligung, Bedeutung B, Konsolidierung und optional Grössenklasse.
+3. **Mandat** (nur Beratungsmandat): Auftrag (Pflicht), Beginn und geplantes Ende, Ansprechperson beim Kunden. Der Zugang endet nicht automatisch mit dem Mandatszeitraum. Die Angaben lassen sich später unter Benutzer und Mandanten › Beratungsmandat ändern.
+4. **Inhalte**: Stammdaten als Standard oder als Kopie eines bestehenden Mandanten bzw. einer Vorlage (Skalen, Risikomodell, Gruppen, Klassen, Rollen, Gefährdungen, Szenarien). Kataloge wie ISO/IEC 27002 können mitkopiert werden, wenn Ihre Lizenz das abdeckt; die Bestätigung und die Lizenzquelle werden am Mandanten festgehalten. Aus einer Vorlage lassen sich auch Controls, Akzeptanzkriterien, Regeln und Checklisten-Vorlagen übernehmen. Der Gefährdungskatalog BSI G 0 ist immer dabei.
+5. **Personen**: Kontakte beim Kunden als Interviewpartner oder Aufgabenträger (ohne Login). Mit «Login» erhält die Person ein Konto mit Startpasswort, das nur einmal angezeigt wird.
+
+Bei einer **Einzelfirma** heisst der Bereich unter Stammdaten › Organisation «Firma», ohne Gruppenfelder und ohne «Neu»; die Auswahl der Gesellschaft in der Kopfzeile entfällt. Bei einer **Gruppe** ist «Neu» unter Gesellschaften nur für Gesellschaften dieser Gruppe gedacht; für einen neuen Kunden legen Sie einen neuen Mandanten an.
 
 Mit **Als Vorlage speichern** machen Sie aus dem aktuellen Mandanten eine eigene Vorlage (ohne Schutzobjekte, Risiken und Personen), z.B. «Vorlage Gemeinde» mit Ihren bewährten Controls und Regeln.
 
