@@ -25,7 +25,7 @@ export function MasterData() {
           <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
           <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
           <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
-          <Tabs.Tab value="attribute">Control-Attribute</Tabs.Tab>
+          <Tabs.Tab value="attribute">Attribute</Tabs.Tab>
           <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
           <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>

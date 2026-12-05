@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActionIcon, Alert, Badge, Button, ColorInput, ColorSwatch, Grid, Group, Modal, NumberInput, Paper, SegmentedControl, Stack, Switch, Table, Text, TextInput,
-  Textarea, Title, Tooltip, TagsInput,
+  Textarea, Title, Tooltip, TagsInput, Chip,
 } from '@mantine/core';
 import { IconCopy, IconLock, IconPencil, IconPlus, IconTrash, IconCheck } from '@tabler/icons-react';
 import { del, post, put, run, useApi } from '../api';
@@ -360,19 +360,20 @@ export function AttributeDimensions() {
     <Paper withBorder p="md">
       <Group justify="space-between" mb="xs">
         <div>
-          <Title order={4}>Eigene Control-Attribute</Title>
+          <Title order={4}>Eigene Attribute für Controls und Massnahmen</Title>
           <Text size="sm" c="dimmed">Zusätzliche Dimensionen zum Beschreiben und Filtern von Controls, z.B. Aufwand, Kosten oder Prüfintervall. Sie gelten für alle Mandanten gleich.
             Die Attribute aus dem Katalog (z.B. ISO 27002) bleiben schreibgeschützt.</Text>
         </div>
-        {admin && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ name: '', options: [], multi: false, sort_order: (data?.length ?? 0) + 1 })}>Neues Attribut</Button>}
+        {admin && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ name: '', options: [], multi: false, applies_to: ['control'], sort_order: (data?.length ?? 0) + 1 })}>Neues Attribut</Button>}
       </Group>
       <Table>
-        <Table.Thead><Table.Tr><Table.Th>Attribut</Table.Th><Table.Th>Werte</Table.Th><Table.Th>Mehrfachauswahl</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Attribut</Table.Th><Table.Th>Werte</Table.Th><Table.Th>Gilt für</Table.Th><Table.Th>Mehrfachauswahl</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(data ?? []).map((d) => (
             <Table.Tr key={d.id}>
               <Table.Td><Text size="sm" fw={500}>{d.name}</Text>{d.description && <Text size="xs" c="dimmed">{d.description}</Text>}</Table.Td>
               <Table.Td><Group gap={4}>{d.options.length ? d.options.map((o: string) => <Badge key={o} variant="light" size="sm">{o}</Badge>) : <Text size="xs" c="dimmed">freier Text</Text>}</Group></Table.Td>
+              <Table.Td><Text size="sm">{(d.applies_to ?? []).map((x: string) => (x === 'control' ? 'Controls' : 'Massnahmen')).join(', ')}</Text></Table.Td>
               <Table.Td>{d.multi ? 'ja' : 'nein'}</Table.Td>
               <Table.Td>{admin && <Group gap={2} wrap="nowrap">
                 <ActionIcon variant="subtle" aria-label={`${d.name} bearbeiten`} onClick={() => setEdit({ ...d })}><IconPencil size={16} /></ActionIcon>
@@ -388,7 +389,10 @@ export function AttributeDimensions() {
           <TextInput label="Name" required value={edit.name} onChange={(e) => { const v = e.currentTarget.value; setEdit((x: any) => ({ ...x, name: v })); }} />
           <TextInput label="Beschreibung" value={edit.description ?? ''} onChange={(e) => { const v = e.currentTarget.value; setEdit((x: any) => ({ ...x, description: v })); }} />
           <TagsInput label="Erlaubte Werte" description="Enter nach jedem Wert. Leer lassen für freien Text." value={edit.options} onChange={(v) => setEdit((x: any) => ({ ...x, options: v }))} />
-          <Switch label="Mehrere Werte je Control erlaubt" checked={edit.multi} onChange={(e) => { const v = e.currentTarget.checked; setEdit((x: any) => ({ ...x, multi: v })); }} />
+          <Chip.Group multiple value={edit.applies_to ?? ['control']} onChange={(v) => setEdit((x: any) => ({ ...x, applies_to: v.length ? v : ['control'] }))}>
+            <Group gap="xs"><Text size="sm" fw={500}>Gilt für</Text><Chip value="control" size="xs">Controls</Chip><Chip value="measure" size="xs">Massnahmen</Chip></Group>
+          </Chip.Group>
+          <Switch label="Mehrere Werte erlaubt" checked={edit.multi} onChange={(e) => { const v = e.currentTarget.checked; setEdit((x: any) => ({ ...x, multi: v })); }} />
           <Alert color="blue" p="xs">Gilt für alle Mandanten.</Alert>
           <Group justify="flex-end"><Button onClick={save} disabled={!edit.name.trim()}>Speichern</Button></Group>
         </Stack>}

@@ -123,7 +123,15 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 Controls › **Filter hinzufügen**: Dimension wählen, dann Werte. Innerhalb einer Dimension gilt «oder», zwischen Dimensionen «und» (z.B. Cybersecurity-Konzept «Detect» und Schutzobjekt-Gruppe «Applikationen»). Die Zahl hinter jedem Wert zeigt die Anzahl Controls. Der Filter steht in der Adresse und lässt sich als Lesezeichen speichern.
 - **Aus dem Katalog** (schreibgeschützt): Control-Typ, Schutzziele, Cybersecurity-Konzepte, Operative Fähigkeiten, Sicherheitsdomänen, Kapitel, Norm.
 - **Aus dem Modell**: Herkunft, Umsetzungsstand, Art, Owner, Rolle (RACI), Schutzobjekt-Gruppe, Gefährdung, Risikobezug.
-- **Eigene Attribute** (Stammdaten › Control-Attribute, für alle Mandanten gleich, nur Administratoren): z.B. Aufwand, Kosten, Prüfintervall, Wirkungsebene. Die Werte setzen Sie am Control im Bereich «Attribute».
+- **Eigene Attribute** (Stammdaten › Attribute, für alle Mandanten gleich, nur Administratoren): z.B. Aufwand, Kosten, Prüfintervall, Wirkungsebene. Die Werte setzen Sie am Control im Bereich «Attribute».
+
+### Massnahmen filtern
+
+Massnahmen › oben die **vordefinierten Ansichten** «Meine überfälligen», «Hohe Priorität offen», «Aus letztem Interview» und «Zu hohen Risiken». Mit **Filter hinzufügen** kombinieren Sie weitere Kriterien (innerhalb eines Kriteriums «oder», zwischen Kriterien «und»):
+- **Steuerung und Termine**: Status (inkl. «verschoben»), Priorität, Termin (überfällig, fällig in 30 Tagen, dieses Quartal, ohne Termin), Zuständigkeit (auch Personen ohne Login), Meine Massnahmen, Fortschritt. Zusätzlich «Termin von / bis» für einen frei wählbaren Zeitraum.
+- **Herkunft**: Quelle (Risiko, Interview, Audit, Pentest, Incident, Management-Review, eigene), Risikoanalyse, Interview, Control, Normanforderung.
+- **Kontext**: Gesellschaft, Schutzobjekt und Schutzobjekt-Gruppe, Risikohöhe, Typ (technisch, organisatorisch, personell, physisch, aus den verknüpften Controls), Erstellt, Zuletzt geändert.
+- **Eigene Attribute** wie Aufwand und Kosten: unter Stammdaten › Attribute festlegen, ob ein Attribut für Controls, Massnahmen oder beide gilt; Werte über das Symbol rechts in der Zeile setzen.
 
 ### Interviews für die Gap-Analyse
 

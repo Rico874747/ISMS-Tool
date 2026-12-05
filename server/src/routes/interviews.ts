@@ -377,8 +377,8 @@ async function saveAnswer(req: FastifyRequest, db: Db, interviewId: string, item
       await db.query(`UPDATE measure SET title = $2, description = $3, responsible_person_id = $4, due_date = $5, priority = $6, archived_at = NULL WHERE id = $1`,
         [mid, title, m.description, m.responsible_person_id || null, m.due_date || null, prio]);
     } else {
-      mid = (await db.query(`INSERT INTO measure (tenant_id, legal_entity_id, ref_code, title, description, type, responsible_person_id, due_date, priority, status, custom_fields)
-        VALUES (current_tenant(),$1,$2,$3,$4,'improvement',$5,$6,$7,'open',$8) RETURNING id`,
+      mid = (await db.query(`INSERT INTO measure (tenant_id, legal_entity_id, ref_code, title, description, type, responsible_person_id, due_date, priority, status, custom_fields, source)
+        VALUES (current_tenant(),$1,$2,$3,$4,'improvement',$5,$6,$7,'open',$8,'interview') RETURNING id`,
         [iv.legal_entity_id, await nextRef(db, T, 'MSN'), title, m.description, m.responsible_person_id || null, m.due_date || null, prio,
           JSON.stringify({ source: 'interview', interview_ref: iv.ref_code })])).rows[0].id;
     }

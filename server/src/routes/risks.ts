@@ -306,12 +306,12 @@ export async function riskRoutes(app: FastifyInstance) {
   app.get('/api/measures', { preHandler: requireAuth }, async (req) => {
     const { le } = req.query as { le?: string };
     return tx(req, async (db) => (await db.query(`
-      SELECT m.*, u.display_name AS responsible_name, le.name AS legal_entity_name,
+      SELECT m.*, coalesce(p.name, u.display_name) AS responsible_name, le.name AS legal_entity_name,
              coalesce((SELECT json_agg(json_build_object('id', r.id, 'ref_code', r.ref_code, 'title', r.title) ORDER BY r.ref_code)
                 FROM risk_measure rm JOIN risk r ON r.id = rm.risk_id WHERE rm.measure_id = m.id), '[]') AS risks,
              coalesce((SELECT json_agg(json_build_object('id', c.id, 'ref_code', c.ref_code, 'name', c.name) ORDER BY c.ref_code)
                 FROM control_measure cm JOIN control c ON c.id = cm.control_id WHERE cm.measure_id = m.id), '[]') AS controls
-        FROM measure m LEFT JOIN app_user u ON u.id = m.responsible_id LEFT JOIN legal_entity le ON le.id = m.legal_entity_id
+        FROM measure m LEFT JOIN app_user u ON u.id = m.responsible_id LEFT JOIN legal_entity le ON le.id = m.legal_entity_id LEFT JOIN person p ON p.id = m.responsible_person_id
        WHERE m.archived_at IS NULL AND ($1::uuid IS NULL OR m.legal_entity_id = $1)
        ORDER BY (m.status IN ('done','cancelled')), m.due_date NULLS LAST, m.ref_code`, [le || null])).rows);
   });

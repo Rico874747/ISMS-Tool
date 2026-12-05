@@ -26,7 +26,7 @@ const MODEL_LABELS: Record<string, string> = { origin: 'control_origin', status:
 export const isoDimLabel = (d: string) => ISO_DIM[d] ?? d;
 export const isoValLabel = (v: string) => ISO_VAL[v] ?? v.replace(/_/g, ' ');
 
-export interface Facet { key: string; label: string; group: 'catalog' | 'model' | 'custom'; values: { value: string; label: string; count: number }[] }
+export interface Facet { key: string; label: string; group: string; values: { value: string; label: string; count: number }[] }
 
 /** Bezeichnungen der Filter-Dimensionen und -Werte ins Deutsche */
 export function localizeFacets(facets: Facet[]): Facet[] {
@@ -38,14 +38,14 @@ export function localizeFacets(facets: Facet[]): Facet[] {
   });
 }
 
-const GROUPS: { key: Facet['group']; label: string }[] = [
+export const CONTROL_GROUPS: { key: string; label: string }[] = [
   { key: 'catalog', label: 'Aus dem Katalog (schreibgeschützt)' }, { key: 'model', label: 'Aus dem Modell' }, { key: 'custom', label: 'Eigene Attribute' },
 ];
 
 export type Filters = Record<string, string[]>;
 
 /** Filterzeile: Dimensionen hinzufügen, je Dimension Mehrfachauswahl (oder), zwischen Dimensionen und */
-export function ControlFilterBar({ facets, filters, onChange }: { facets: Facet[]; filters: Filters; onChange: (f: Filters) => void }) {
+export function ControlFilterBar({ facets, filters, onChange, groups = CONTROL_GROUPS }: { facets: Facet[]; filters: Filters; onChange: (f: Filters) => void; groups?: { key: string; label: string }[] }) {
   const active = Object.keys(filters);
   const byKey = new Map(facets.map((f) => [f.key, f]));
   return (
@@ -53,7 +53,7 @@ export function ControlFilterBar({ facets, filters, onChange }: { facets: Facet[
       <Menu shadow="md" width={300} position="bottom-start">
         <Menu.Target><Button variant="light" leftSection={<IconFilter size={16} />}>Filter hinzufügen</Button></Menu.Target>
         <Menu.Dropdown mah={420} style={{ overflowY: 'auto' }}>
-          {GROUPS.map((g) => {
+          {groups.map((g) => {
             const list = facets.filter((f) => f.group === g.key && !active.includes(f.key));
             if (!list.length) return null;
             return (
@@ -95,17 +95,33 @@ export function decodeFilters(s: string | null): Filters {
   return Object.fromEntries(s.split(';').filter(Boolean).map((p) => { const i = p.lastIndexOf('='); return [p.slice(0, i), p.slice(i + 1).split('|').filter(Boolean)]; }));
 }
 
+/** Eigene Attribute bearbeiten (Control oder Massnahme) */
+export function CustomAttributeEditor({ url, canWrite, dims, reload }: { url: string; canWrite: boolean; dims: any[]; reload: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const save = async (dimId: string, values: string[]) => {
+    setBusy(dimId);
+    await run(() => put(`${url}/${dimId}`, { values }), reload);
+    setBusy(null);
+  };
+  return (
+    <>
+      {dims.map((d: any) => {
+        const common = { size: 'xs' as const, label: d.name, description: d.description ?? undefined, disabled: !canWrite || busy === d.id };
+        if (!d.options.length) return <TagsInput key={d.id} {...common} aria-label={d.name} value={d.values} maxTags={d.multi ? undefined : 1} onChange={(v) => save(d.id, v)} />;
+        return d.multi
+          ? <MultiSelect key={d.id} {...common} aria-label={d.name} data={d.options} value={d.values} searchable clearable onChange={(v) => save(d.id, v)} />
+          : <Select key={d.id} {...common} aria-label={d.name} data={d.options} value={d.values[0] ?? null} clearable onChange={(v) => save(d.id, v ? [v] : [])} />;
+      })}
+      {!dims.length && <Text size="xs" c="dimmed">Noch keine eigenen Attribute definiert (Stammdaten › Attribute)</Text>}
+    </>
+  );
+}
+
 /** Attribute am Control: Katalog schreibgeschuetzt, eigene Attribute bearbeitbar */
 export function ControlAttributesPanel({ controlId, canWrite }: { controlId: string; canWrite: boolean }) {
   const { data, reload } = useApi<any>(`/api/controls/${controlId}/attributes`);
-  const [busy, setBusy] = useState<string | null>(null);
   const custom = useMemo(() => data?.custom ?? [], [data]);
   if (!data) return null;
-  const save = async (dimId: string, values: string[]) => {
-    setBusy(dimId);
-    await run(() => put(`/api/controls/${controlId}/attributes/${dimId}`, { values }), reload);
-    setBusy(null);
-  };
   return (
     <Paper withBorder p="md">
       <Title order={4} mb="xs">Attribute</Title>
@@ -122,16 +138,8 @@ export function ControlAttributesPanel({ controlId, canWrite }: { controlId: str
         </Stack>
         <Stack gap={6}>
           <Group gap={4} justify="space-between"><Text size="sm" fw={600}>Eigene Attribute</Text>
-            <Tooltip label="Dimensionen pflegen Sie unter Stammdaten › Control-Attribute; sie gelten für alle Mandanten"><ActionIcon variant="subtle" size="sm" component="a" href="/stammdaten/attribute"><IconPlus size={14} /></ActionIcon></Tooltip></Group>
-          {custom.map((d: any) => {
-            const common = { size: 'xs' as const, label: d.name, description: d.description ?? undefined, disabled: !canWrite || busy === d.id };
-            if (!d.options.length) return <TagsInput key={d.id} {...common} aria-label={d.name} value={d.values} maxTags={d.multi ? undefined : 1} onChange={(v) => save(d.id, v)} />;
-            return d.multi
-              ? <MultiSelect key={d.id} {...common} aria-label={d.name} data={d.options} value={d.values} searchable clearable
-                  onChange={(v) => save(d.id, v)} />
-              : <Select key={d.id} {...common} aria-label={d.name} data={d.options} value={d.values[0] ?? null} clearable onChange={(v) => save(d.id, v ? [v] : [])} />;
-          })}
-          {!custom.length && <Text size="xs" c="dimmed">Noch keine eigenen Attribute definiert</Text>}
+            <Tooltip label="Dimensionen pflegen Sie unter Stammdaten › Attribute; sie gelten für alle Mandanten"><ActionIcon variant="subtle" size="sm" component="a" href="/stammdaten/attribute"><IconPlus size={14} /></ActionIcon></Tooltip></Group>
+          <CustomAttributeEditor url={`/api/controls/${controlId}/attributes`} canWrite={canWrite} dims={custom} reload={reload} />
         </Stack>
       </SimpleGrid>
     </Paper>

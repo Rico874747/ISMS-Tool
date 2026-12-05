@@ -435,7 +435,7 @@ function Measures({ data, riskId, reload, canWrite }: any) {
         <Button size="xs" disabled={!pick} onClick={() => run(() => put('/api/link/risk_measure', { risk_id: riskId, measure_id: pick }), () => { setPick(null); reload(); })}>Verknüpfen</Button>
       </Group>}
       <EntityModal entity="measure" fields={F.measure} opened={creating} onClose={() => setCreating(false)} title="Neue Massnahme"
-        initial={{ legal_entity_id: data.risk.legal_entity_id, status: 'open', priority: '2', type: 'improvement' }}
+        initial={{ legal_entity_id: data.risk.legal_entity_id, status: 'open', priority: '2', type: 'improvement', source: 'risk' }}
         onSaved={(m) => run(() => put('/api/link/risk_measure', { risk_id: riskId, measure_id: m.id }), () => { invalidateRefs('measure'); reload(); }, 'Massnahme erfasst')} />
     </Paper>
   );

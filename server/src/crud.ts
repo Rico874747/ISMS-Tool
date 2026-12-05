@@ -83,7 +83,7 @@ export const entities: Record<string, EntityDef> = {
       return r && r.risk_view_id !== data.risk_view_id && r.assessed ? 'Ein bewertetes Risiko kann nicht in eine andere Risikoanalyse verschoben werden' : null;
     } },
   risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'risk_view_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
-  measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'responsible_person_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
+  measure: { table: 'measure', columns: ['legal_entity_id', 'source', 'title', 'description', 'type', 'responsible_id', 'responsible_person_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
 };
 
 /** Verknuepfungstabellen mit zusammengesetztem Schluessel */

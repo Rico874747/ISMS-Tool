@@ -12,6 +12,7 @@ import { crudRoutes } from './crud.js';
 import { riskRoutes } from './routes/risks.js';
 import { riskModelRoutes } from './routes/risk-models.js';
 import { controlAttributeRoutes } from './routes/control-attributes.js';
+import { measureFilterRoutes } from './routes/measure-filters.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { controlCatalogRoutes } from './routes/controls-catalog.js';
@@ -44,6 +45,7 @@ async function main() {
     if (e.code === '23505') return reply.code(409).send({ error: 'Eintrag existiert bereits' });
     if (e.code === '23514' && !e.message.includes('constraint')) return reply.code(400).send({ error: e.message });
     if (e.code === '23503') return reply.code(409).send({ error: 'Eintrag wird noch verwendet oder Verweis ungültig' });
+    if (e.code === '23502') return reply.code(400).send({ error: 'Bitte alle Pflichtfelder ausfüllen' + ((e as any).column ? ` (Feld «${(e as any).column}»)` : '') });
     return reply.code(e.statusCode ?? 500).send({ error: e.message });
   });
 
@@ -53,6 +55,7 @@ async function main() {
   await app.register(riskRoutes);
   await app.register(riskModelRoutes);
   await app.register(controlAttributeRoutes);
+  await app.register(measureFilterRoutes);
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
   await app.register(controlCatalogRoutes);

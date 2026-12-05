@@ -21,7 +21,7 @@ export function ProtBadge({ value, inherited, label }: { value?: number | null; 
 
 export const STATUS_COLORS: Record<string, string> = {
   implemented: 'green', partial: 'yellow', planned: 'blue', not_applicable: 'gray', no_control: 'red',
-  proposed: 'grape', open: 'blue', in_progress: 'yellow', done: 'green', cancelled: 'gray',
+  proposed: 'grape', open: 'blue', in_progress: 'yellow', postponed: 'orange', done: 'green', cancelled: 'gray',
   identified: 'gray', assessed: 'blue', in_treatment: 'yellow', accepted: 'teal', closed: 'gray',
 };
 const STATUS_LABELS: Record<string, string> = {
@@ -29,5 +29,5 @@ const STATUS_LABELS: Record<string, string> = {
 };
 export function StatusBadge({ status }: { status?: string | null }) {
   if (!status) return null;
-  return <Badge variant="light" color={STATUS_COLORS[status] ?? 'gray'}>{STATUS_LABELS[status] ?? status}</Badge>;
+  return <Badge variant="light" maw="none" style={{ flexShrink: 0 }} color={STATUS_COLORS[status] ?? 'gray'}>{STATUS_LABELS[status] ?? status}</Badge>;
 }

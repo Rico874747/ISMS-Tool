@@ -71,9 +71,9 @@ export async function controlAttributeRoutes(app: FastifyInstance) {
     const withRisk = new Set((await db.query(`SELECT DISTINCT rc.control_id FROM risk_control rc JOIN risk r ON r.id = rc.risk_id AND r.archived_at IS NULL`)).rows.map((r) => r.control_id));
     for (const c of ids) add(c.id, 'risk', 'Risikobezug', 'model', withRisk.has(c.id) ? 'yes' : 'no', withRisk.has(c.id) ? 'mit Risiko verknüpft' : 'ohne Risiko');
     // Eigene Dimensionen (fuer alle Mandanten gleich)
-    const dims = (await db.query(`SELECT * FROM attribute_dimension WHERE archived_at IS NULL ORDER BY sort_order, name`)).rows;
+    const dims = (await db.query(`SELECT * FROM attribute_dimension WHERE archived_at IS NULL AND 'control' = ANY(applies_to) ORDER BY sort_order, name`)).rows;
     for (const d of dims) facets.set(`custom:${d.id}`, { key: `custom:${d.id}`, label: d.name, group: 'custom', values: new Map((d.options as string[]).map((o) => [o, { label: o, count: 0 }])) });
-    for (const r of (await db.query(`SELECT a.control_id, a.dimension_id, a.value, d.name FROM control_attribute a JOIN attribute_dimension d ON d.id = a.dimension_id AND d.archived_at IS NULL`)).rows) {
+    for (const r of (await db.query(`SELECT a.control_id, a.dimension_id, a.value, d.name FROM control_attribute a JOIN attribute_dimension d ON d.id = a.dimension_id AND d.archived_at IS NULL AND 'control' = ANY(d.applies_to)`)).rows) {
       add(r.control_id, `custom:${r.dimension_id}`, r.name, 'custom', r.value);
     }
     return {
@@ -84,22 +84,30 @@ export async function controlAttributeRoutes(app: FastifyInstance) {
     };
   }));
 
-  // Eigene Werte eines Controls fuer eine Dimension ersetzen
-  app.put('/api/controls/:id/attributes/:dimensionId', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
-    const { id, dimensionId } = req.params as { id: string; dimensionId: string };
-    const values = ((req.body as { values?: string[] })?.values ?? []).map((v) => String(v).trim()).filter(Boolean);
-    return tx(req, async (db) => {
-      const d = (await db.query('SELECT * FROM attribute_dimension WHERE id = $1 AND archived_at IS NULL', [dimensionId])).rows[0];
-      if (!d) return reply.code(404).send({ error: 'Attribut nicht gefunden' });
-      if (!d.multi && values.length > 1) return reply.code(400).send({ error: `«${d.name}» erlaubt nur einen Wert` });
-      const bad = d.options.length ? values.filter((v) => !d.options.includes(v)) : [];
-      if (bad.length) return reply.code(400).send({ error: `Ungültiger Wert für «${d.name}»: ${bad.join(', ')}` });
-      await db.query('DELETE FROM control_attribute WHERE control_id = $1 AND dimension_id = $2', [id, dimensionId]);
-      for (const v of [...new Set(values)]) {
-        await db.query('INSERT INTO control_attribute (tenant_id, control_id, dimension_id, value) VALUES (current_tenant(), $1, $2, $3)', [id, dimensionId, v]);
-      }
-      return { ok: true };
+  // Eigene Werte eines Controls bzw. einer Massnahme fuer eine Dimension ersetzen
+  for (const [path, kind, table, col] of [['controls', 'control', 'control_attribute', 'control_id'], ['measures', 'measure', 'measure_attribute', 'measure_id']] as const) {
+    app.put(`/api/${path}/:id/attributes/:dimensionId`, { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+      const { id, dimensionId } = req.params as { id: string; dimensionId: string };
+      const values = ((req.body as { values?: string[] })?.values ?? []).map((v) => String(v).trim()).filter(Boolean);
+      return tx(req, async (db) => {
+        const d = (await db.query('SELECT * FROM attribute_dimension WHERE id = $1 AND archived_at IS NULL AND $2 = ANY(applies_to)', [dimensionId, kind])).rows[0];
+        if (!d) return reply.code(404).send({ error: 'Attribut nicht gefunden' });
+        if (!d.multi && values.length > 1) return reply.code(400).send({ error: `«${d.name}» erlaubt nur einen Wert` });
+        const bad = d.options.length ? values.filter((v) => !d.options.includes(v)) : [];
+        if (bad.length) return reply.code(400).send({ error: `Ungültiger Wert für «${d.name}»: ${bad.join(', ')}` });
+        await db.query(`DELETE FROM ${table} WHERE ${col} = $1 AND dimension_id = $2`, [id, dimensionId]);
+        for (const v of [...new Set(values)]) {
+          await db.query(`INSERT INTO ${table} (tenant_id, ${col}, dimension_id, value) VALUES (current_tenant(), $1, $2, $3)`, [id, dimensionId, v]);
+        }
+        return { ok: true };
+      });
     });
+  }
+
+  app.get('/api/measures/:id/attributes', { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    return tx(req, async (db) => ({ catalog: [], custom: (await db.query(`SELECT d.*, coalesce((SELECT array_agg(value ORDER BY value) FROM measure_attribute WHERE measure_id = $1 AND dimension_id = d.id), '{}') AS values
+      FROM attribute_dimension d WHERE d.archived_at IS NULL AND 'measure' = ANY(d.applies_to) ORDER BY d.sort_order, d.name`, [id])).rows }));
   });
 
   // Attribute eines Controls: Katalog (schreibgeschuetzt) und eigene
@@ -110,7 +118,7 @@ export async function controlAttributeRoutes(app: FastifyInstance) {
         WHERE a.requirement_id IN (SELECT requirement_id FROM control_requirement WHERE control_id = $1 UNION SELECT source_requirement_id FROM control WHERE id = $1)
         GROUP BY a.dimension ORDER BY a.dimension`, [id])).rows;
       const dims = (await db.query(`SELECT d.*, coalesce((SELECT array_agg(value ORDER BY value) FROM control_attribute WHERE control_id = $1 AND dimension_id = d.id), '{}') AS values
-        FROM attribute_dimension d WHERE d.archived_at IS NULL ORDER BY d.sort_order, d.name`, [id])).rows;
+        FROM attribute_dimension d WHERE d.archived_at IS NULL AND 'control' = ANY(d.applies_to) ORDER BY d.sort_order, d.name`, [id])).rows;
       return { catalog, custom: dims };
     });
   });
@@ -123,20 +131,21 @@ export async function controlAttributeRoutes(app: FastifyInstance) {
     name: String(b.name ?? '').trim(), description: b.description ? String(b.description) : null,
     options: (Array.isArray(b.options) ? b.options : String(b.options ?? '').split(',')).map((x: unknown) => String(x).trim()).filter(Boolean),
     multi: b.multi !== false, sort_order: Number(b.sort_order) || 0,
+    applies_to: (Array.isArray(b.applies_to) && b.applies_to.length ? b.applies_to : ['control']).filter((x: string) => ['control', 'measure'].includes(x)),
   });
   app.post('/api/attribute-dimensions', { preHandler: [requireAuth, requireAdmin] }, async (req, reply) => {
     const d = clean(req.body);
     if (!d.name) return reply.code(400).send({ error: 'Bitte einen Namen angeben' });
     const code = d.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Math.random().toString(36).slice(2, 5);
-    return withAdmin(async (db) => (await db.query(`INSERT INTO isms.attribute_dimension (code, name, description, options, multi, sort_order) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [code, d.name, d.description, d.options, d.multi, d.sort_order])).rows[0]);
+    return withAdmin(async (db) => (await db.query(`INSERT INTO isms.attribute_dimension (code, name, description, options, multi, sort_order, applies_to) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [code, d.name, d.description, d.options, d.multi, d.sort_order, d.applies_to])).rows[0]);
   });
   app.put('/api/attribute-dimensions/:id', { preHandler: [requireAuth, requireAdmin] }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const d = clean(req.body);
     if (!d.name) return reply.code(400).send({ error: 'Bitte einen Namen angeben' });
-    return withAdmin(async (db) => (await db.query(`UPDATE isms.attribute_dimension SET name = $2, description = $3, options = $4, multi = $5, sort_order = $6, updated_at = now() WHERE id = $1 RETURNING *`,
-      [id, d.name, d.description, d.options, d.multi, d.sort_order])).rows[0]);
+    return withAdmin(async (db) => (await db.query(`UPDATE isms.attribute_dimension SET name = $2, description = $3, options = $4, multi = $5, sort_order = $6, applies_to = $7, updated_at = now() WHERE id = $1 RETURNING *`,
+      [id, d.name, d.description, d.options, d.multi, d.sort_order, d.applies_to])).rows[0]);
   });
   app.delete('/api/attribute-dimensions/:id', { preHandler: [requireAuth, requireAdmin] }, async (req) => {
     const { id } = req.params as { id: string };
