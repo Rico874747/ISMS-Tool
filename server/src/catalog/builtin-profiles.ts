@@ -140,7 +140,7 @@ export const BUILTIN_PROFILES: BuiltinProfile[] = [
   },
   {
     "name": "IKT-Minimalstandard 2023 (BWL)",
-    "description": "Blätter Kapitel, Unterkapitel, Massnahmen; Nummern ID.AM.1; Text D = Kurzfassung, Titel aus dem ersten Satz",
+    "description": "Blätter Kapitel, Unterkapitel, Massnahmen; Nummern ID.AM-1; Text D = Kurzfassung, Titel aus dem ersten Satz",
     "signature": [
       "aktion",
       "katalog",
@@ -182,7 +182,8 @@ export const BUILTIN_PROFILES: BuiltinProfile[] = [
           5
         ],
         "dropTrailingZero": true,
-        "dashPart": "after"
+        "dashPart": "after",
+        "lastSeparator": "-"
       },
       "actionColumn": 1,
       "fields": {

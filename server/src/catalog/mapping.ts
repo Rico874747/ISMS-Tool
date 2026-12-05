@@ -28,7 +28,7 @@ export interface Mapping {
   headerRow: number;
   dataStartRow: number;
   language: 'de' | 'en';
-  code: { columns: number[]; dropTrailingZero: boolean; dashPart?: 'whole' | 'before' | 'after' };  // «1-ID»: ganz, «1» oder «ID»
+  code: { columns: number[]; dropTrailingZero: boolean; dashPart?: 'whole' | 'before' | 'after'; lastSeparator?: '.' | '-' };  // lastSeparator: «ID.AM-1» statt «ID.AM.1»  // «1-ID»: ganz, «1» oder «ID»
   actionColumn?: number | null;          // Zeilen mit «D» (loeschen) werden uebersprungen
   fields: Partial<Record<TextField, FieldSource | null>>;
   titleFromStructure: boolean;           // Titel aus dem Gliederungsblatt, wenn vorhanden
@@ -349,6 +349,14 @@ export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
     }
     return 0;
   });
+  // Uebergeordnete Eintraege festlegen, dann optional die letzte Stelle mit Bindestrich schreiben (ID.AM.1 -> ID.AM-1)
+  const allCodes = new Set(all.map((x) => x.code));
+  for (const it of all) { const i = it.code.lastIndexOf('.'); if (!it.parent && i > 0 && allCodes.has(it.code.slice(0, i))) it.parent = it.code.slice(0, i); }
+  if (m.code.lastSeparator === '-') {
+    const full = m.code.columns.length;
+    const rename = (c: string) => { const parts = c.split('.'); return parts.length === full && full > 1 ? `${parts.slice(0, -1).join('.')}-${parts[full - 1]}` : c; };
+    for (const it of all) { it.code = rename(it.code); if (it.parent) it.parent = rename(it.parent); }
+  }
   out.items = all;
   return finish(out);
 }

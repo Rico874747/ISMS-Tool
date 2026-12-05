@@ -209,6 +209,8 @@ function MappingStep({ info, mapping, setMapping, busy, onBack, onNext }: { info
             <Switch mb={8} label="Endende «0» weglassen (4/1/0 wird 4.1)" checked={mapping.code.dropTrailingZero} onChange={(e) => set({ code: { ...mapping.code, dropTrailingZero: e.currentTarget.checked } })} />
             <Select label="Nummernteile mit Bindestrich (z.B. «1-ID»)" allowDeselect={false} value={mapping.code.dashPart ?? 'whole'} onChange={(v) => set({ code: { ...mapping.code, dashPart: v } })}
               data={[{ value: 'whole', label: 'ganz übernehmen (1-ID)' }, { value: 'before', label: 'nur Teil vor dem Strich (1)' }, { value: 'after', label: 'nur Teil nach dem Strich (ID)' }]} />
+            <Select label="Zeichen vor der letzten Stelle" allowDeselect={false} value={mapping.code.lastSeparator ?? '.'} onChange={(v) => set({ code: { ...mapping.code, lastSeparator: v } })}
+              data={[{ value: '.', label: 'Punkt (ID.AM.1)' }, { value: '-', label: 'Bindestrich (ID.AM-1)' }]} />
           </Group>
         </SimpleGrid>
       </Paper>
