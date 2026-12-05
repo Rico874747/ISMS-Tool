@@ -8,6 +8,7 @@ import { EntityModal, useRef } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
 import { F, O, label } from '../defs';
 import { CrudPage } from '../components/CrudPage';
+import { ControlAttributesPanel } from '../components/ControlAttributes';
 
 export function ControlDetail() {
   const { id } = useParams();
@@ -38,6 +39,7 @@ export function ControlDetail() {
       </Group>
       {c.description && <Text style={{ whiteSpace: 'pre-wrap' }}>{c.description}</Text>}
       {c.custom_fields?.responsible_roles?.length > 0 && <Text size="sm"><b>Durchführung (R):</b> {c.custom_fields.responsible_roles.map((r: any) => r.name ?? r.code).join(', ')}</Text>}
+      <ControlAttributesPanel controlId={id!} canWrite={canWrite} />
       <Grid>
         <Grid.Col span={12}>
           <CrudPage entity="acceptance_criterion" query={`?control_id=${id}`} fixed={{ control_id: id }} fields={F.criterion} title="Akzeptanzkriterien"

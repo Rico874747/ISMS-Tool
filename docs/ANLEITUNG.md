@@ -118,6 +118,13 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 - **Umsetzungsmatrix**: Controls × Schutzobjekte als Heatmap, filterbar nach Katalog, Kapitel und Gruppe. Klick auf ein leeres Feld ordnet zu.
 - In **Kataloge und SoA** zeigt die Spalte **Schutzobjekte** je Anforderung, an wie vielen Objekten sie umgesetzt ist und den durchschnittlichen Erfüllungsgrad.
 
+### Controls filtern
+
+Controls › **Filter hinzufügen**: Dimension wählen, dann Werte. Innerhalb einer Dimension gilt «oder», zwischen Dimensionen «und» (z.B. Cybersecurity-Konzept «Detect» und Schutzobjekt-Gruppe «Applikationen»). Die Zahl hinter jedem Wert zeigt die Anzahl Controls. Der Filter steht in der Adresse und lässt sich als Lesezeichen speichern.
+- **Aus dem Katalog** (schreibgeschützt): Control-Typ, Schutzziele, Cybersecurity-Konzepte, Operative Fähigkeiten, Sicherheitsdomänen, Kapitel, Norm.
+- **Aus dem Modell**: Herkunft, Umsetzungsstand, Art, Owner, Rolle (RACI), Schutzobjekt-Gruppe, Gefährdung, Risikobezug.
+- **Eigene Attribute** (Stammdaten › Control-Attribute, für alle Mandanten gleich, nur Administratoren): z.B. Aufwand, Kosten, Prüfintervall, Wirkungsebene. Die Werte setzen Sie am Control im Bereich «Attribute».
+
 ### Interviews für die Gap-Analyse
 
 1. **Checkliste**: Interviews › **Neues Interview** (Titel, Gesellschaft, optional Schutzobjekt, Interviewpartner, Gefährdungskataloge). Ohne Vorlage öffnet sich der Checklisten-Editor:

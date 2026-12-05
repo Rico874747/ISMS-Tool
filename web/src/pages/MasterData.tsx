@@ -7,7 +7,7 @@ import { CrudPage } from '../components/CrudPage';
 import { FieldInput, useRef, type FieldDef } from '../components/fields';
 import { F, O } from '../defs';
 import { RaciMatrix } from './Matrices';
-import { RiskModels, RiskViews } from './RiskModels';
+import { AttributeDimensions, RiskModels, RiskViews } from './RiskModels';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -25,6 +25,7 @@ export function MasterData() {
           <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
           <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
           <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
+          <Tabs.Tab value="attribute">Control-Attribute</Tabs.Tab>
           <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
           <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
@@ -50,6 +51,7 @@ export function MasterData() {
         <Tabs.Panel value="profil" pt="md"><CompanyProfile /></Tabs.Panel>
         <Tabs.Panel value="risikomodell" pt="md"><RiskModels /></Tabs.Panel>
         <Tabs.Panel value="risikoanalysen" pt="md"><RiskViews /></Tabs.Panel>
+        <Tabs.Panel value="attribute" pt="md"><AttributeDimensions /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
           <Stack>
             <Dimensions />

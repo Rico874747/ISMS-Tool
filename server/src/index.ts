@@ -11,6 +11,7 @@ import { authRoutes } from './auth.js';
 import { crudRoutes } from './crud.js';
 import { riskRoutes } from './routes/risks.js';
 import { riskModelRoutes } from './routes/risk-models.js';
+import { controlAttributeRoutes } from './routes/control-attributes.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { controlCatalogRoutes } from './routes/controls-catalog.js';
@@ -51,6 +52,7 @@ async function main() {
   await app.register(crudRoutes);
   await app.register(riskRoutes);
   await app.register(riskModelRoutes);
+  await app.register(controlAttributeRoutes);
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
   await app.register(controlCatalogRoutes);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActionIcon, Alert, Badge, Button, ColorInput, ColorSwatch, Grid, Group, Modal, NumberInput, Paper, SegmentedControl, Stack, Switch, Table, Text, TextInput,
-  Textarea, Title, Tooltip,
+  Textarea, Title, Tooltip, TagsInput,
 } from '@mantine/core';
 import { IconCopy, IconLock, IconPencil, IconPlus, IconTrash, IconCheck } from '@tabler/icons-react';
 import { del, post, put, run, useApi } from '../api';
@@ -343,6 +343,56 @@ export function RiskViews() {
       <Text size="xs" c="dimmed" mt="xs">Orange markierte Perioden beruhen auf einem anderen Modell als dem aktuell zugewiesenen. Ein neues Modell gilt ab der nächsten Bewertungsperiode (oder sofort, wenn in der laufenden noch nichts bewertet ist).</Text>
       <EntityModal entity="risk_view" fields={F.riskView} opened={!!edit} onClose={() => setEdit(null)} initial={edit ?? undefined}
         title={edit?.id ? 'Risikoanalyse bearbeiten' : 'Neue Risikoanalyse'} onSaved={refresh} />
+    </Paper>
+  );
+}
+
+/** Stammdaten «Control-Attribute»: eigene Dimensionen, plattformweit fuer alle Mandanten gleich */
+export function AttributeDimensions() {
+  const { me } = useApp();
+  const admin = me?.role === 'admin';
+  const { data, reload } = useApi<any[]>('/api/attribute-dimensions');
+  const [edit, setEdit] = useState<any | null>(null);
+  const save = () => run(() => (edit.id ? put(`/api/attribute-dimensions/${edit.id}`, edit) : post('/api/attribute-dimensions', edit)), () => { setEdit(null); reload(); }, 'Attribut gespeichert');
+  const remove = (id: string) => window.confirm('Attribut für alle Mandanten entfernen? Erfasste Werte werden ausgeblendet.')
+    && run(() => del(`/api/attribute-dimensions/${id}`), reload, 'Attribut entfernt');
+  return (
+    <Paper withBorder p="md">
+      <Group justify="space-between" mb="xs">
+        <div>
+          <Title order={4}>Eigene Control-Attribute</Title>
+          <Text size="sm" c="dimmed">Zusätzliche Dimensionen zum Beschreiben und Filtern von Controls, z.B. Aufwand, Kosten oder Prüfintervall. Sie gelten für alle Mandanten gleich.
+            Die Attribute aus dem Katalog (z.B. ISO 27002) bleiben schreibgeschützt.</Text>
+        </div>
+        {admin && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ name: '', options: [], multi: false, sort_order: (data?.length ?? 0) + 1 })}>Neues Attribut</Button>}
+      </Group>
+      <Table>
+        <Table.Thead><Table.Tr><Table.Th>Attribut</Table.Th><Table.Th>Werte</Table.Th><Table.Th>Mehrfachauswahl</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {(data ?? []).map((d) => (
+            <Table.Tr key={d.id}>
+              <Table.Td><Text size="sm" fw={500}>{d.name}</Text>{d.description && <Text size="xs" c="dimmed">{d.description}</Text>}</Table.Td>
+              <Table.Td><Group gap={4}>{d.options.length ? d.options.map((o: string) => <Badge key={o} variant="light" size="sm">{o}</Badge>) : <Text size="xs" c="dimmed">freier Text</Text>}</Group></Table.Td>
+              <Table.Td>{d.multi ? 'ja' : 'nein'}</Table.Td>
+              <Table.Td>{admin && <Group gap={2} wrap="nowrap">
+                <ActionIcon variant="subtle" aria-label={`${d.name} bearbeiten`} onClick={() => setEdit({ ...d })}><IconPencil size={16} /></ActionIcon>
+                <ActionIcon variant="subtle" color="red" aria-label={`${d.name} entfernen`} onClick={() => remove(d.id)}><IconTrash size={16} /></ActionIcon>
+              </Group>}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      {!admin && <Text size="xs" c="dimmed" mt="xs">Ändern können nur Administratoren.</Text>}
+      <Modal opened={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Attribut bearbeiten' : 'Neues Attribut'}>
+        {edit && <Stack>
+          <TextInput label="Name" required value={edit.name} onChange={(e) => { const v = e.currentTarget.value; setEdit((x: any) => ({ ...x, name: v })); }} />
+          <TextInput label="Beschreibung" value={edit.description ?? ''} onChange={(e) => { const v = e.currentTarget.value; setEdit((x: any) => ({ ...x, description: v })); }} />
+          <TagsInput label="Erlaubte Werte" description="Enter nach jedem Wert. Leer lassen für freien Text." value={edit.options} onChange={(v) => setEdit((x: any) => ({ ...x, options: v }))} />
+          <Switch label="Mehrere Werte je Control erlaubt" checked={edit.multi} onChange={(e) => { const v = e.currentTarget.checked; setEdit((x: any) => ({ ...x, multi: v })); }} />
+          <Alert color="blue" p="xs">Gilt für alle Mandanten.</Alert>
+          <Group justify="flex-end"><Button onClick={save} disabled={!edit.name.trim()}>Speichern</Button></Group>
+        </Stack>}
+      </Modal>
     </Paper>
   );
 }
