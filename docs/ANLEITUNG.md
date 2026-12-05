@@ -172,6 +172,18 @@ Risiken › **Neues Risiko** › Ablauf mit Prozesssymbolen: Szenario, Schutzobj
 
 Bewertungen gehören zu einer **Bewertungsperiode pro Jahr und Gesellschaft** innerhalb der Risikoanalyse (z.B. «Bewertung 2026», wird automatisch mit dem Modell der Risikoanalyse angelegt). Mit **genehmigen** wird sie eingefroren; die nächste Bewertung startet eine neue Periode. So entsteht der Mehrjahresvergleich.
 
+### Business Impact Analyse (BIA)
+
+Menü **BIA** › **Neue BIA** › Geschäftsprozess (Schutzobjekt der Gruppe Prozesse) wählen. Vorhandene BCM-Werte des Prozesses werden übernommen. Der Ablauf hat sechs Schritte mit Prozesssymbolen:
+1. **Prozess**: Zweck, Ziele, Produkte, Empfänger, Spitzenzeiten; Prozesseigner und BCM-Verantwortliche/r.
+2. **Ressourcen**: Personal (Normal- und Mindestbesetzung, Schlüsselpersonen, Stellvertretung), Applikationen, Systeme, Gebäude, Informationen, externe Lieferanten und Spezialisten, vor- und nachgelagerte Prozesse. Verknüpfte Schutzobjekte lassen sich mit einem Klick übernehmen.
+3. **Schaden über Zeit**: Auswirkung je Kategorie nach 1 Stunde bis 1 Monat (Kategorien und Stufen aus dem Risikomodell). Ab der Stufe «nicht tragbar» ergibt sich der MTPD-Vorschlag.
+4. **MTPD · RTO · RPO**: Werte festlegen (Abweichung vom MTPD-Vorschlag begründen). Die Werte werden ins Schutzobjekt übernommen und an die abhängigen Systeme vererbt; Lücken erscheinen sofort.
+5. **Notfallmassnahmen**: Kontinuitätsstrategien (fehlende Vorbereitung als Massnahme mit Quelle «BIA») und Notfallablauf nach Phasen.
+6. **Prüfung, Freigabe**: einreichen, freigeben oder zurückweisen. Die freigegebene Version ist eingefroren; die jährliche Überprüfung startet mit **Neue Version**.
+
+Die Schwelle «nicht tragbar» und das Prüfintervall stehen unter Stammdaten › BCM. Gedruckt werden der BIA-Bericht (mit Unterschriften) und die BIA-Übersicht aller Prozesse.
+
 ### Drucken / PDF
 
 Oben rechts gibt es den Knopf **Drucken / PDF**:

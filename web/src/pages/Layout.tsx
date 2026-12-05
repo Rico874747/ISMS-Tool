@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { AppShell, Burger, Group, NavLink, Select, Text, Menu, Button, ScrollArea, Badge } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { IconDashboard, IconBox, IconAlertTriangle, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers, IconGridDots, IconBuilding, IconMessages, IconTable } from '@tabler/icons-react';
+import { IconDashboard, IconBox, IconAlertTriangle, IconHeartbeat, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers, IconGridDots, IconBuilding, IconMessages, IconTable } from '@tabler/icons-react';
 import { label } from '../defs';
 import { useApp } from '../ctx';
 import { post, run } from '../api';
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/schutzobjekte', label: 'Schutzobjekte', icon: IconBox },
   { to: '/controls', label: 'Controls', icon: IconShieldCheck },
   { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
+  { to: '/bia', label: 'BIA', icon: IconHeartbeat },
   { to: '/interviews', label: 'Interviews', icon: IconMessages },
   { to: '/massnahmen', label: 'Massnahmen', icon: IconChecklist },
   { to: '/kataloge', label: 'Kataloge und SoA', icon: IconBook },

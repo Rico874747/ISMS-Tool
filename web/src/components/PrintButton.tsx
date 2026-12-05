@@ -8,13 +8,15 @@ export const CONFIDENTIALITY = [
   { value: 'confidential', label: 'Vertraulich' }, { value: 'secret', label: 'Streng vertraulich' },
 ];
 
-export type ReportType = 'risk_report' | 'risk_sheet' | 'soa' | 'interview' | 'measures';
+export type ReportType = 'risk_report' | 'risk_sheet' | 'soa' | 'interview' | 'measures' | 'bia' | 'bia_overview';
 
 const INFO: Record<ReportType, { title: string; summary: string; detail?: string }> = {
   risk_report: { title: 'Risikobericht', summary: 'Kennzahlen, Heatmap, Top 10, Entwicklung, Akzeptanzen', detail: 'zusätzlich ganzes Risikoregister und je Risiko ein Detailblatt' },
   risk_sheet: { title: 'Risiko-Detailblatt', summary: 'Szenario, Bewertung, Controls, Massnahmen, Akzeptanz mit Unterschriftsfeldern', detail: 'zusätzlich Beschreibung der Massnahmen' },
   soa: { title: 'Erklärung zur Anwendbarkeit (SoA)', summary: 'je Control: anwendbar, Begründung, Umsetzung', detail: 'zusätzlich Massnahmentext aus dem Katalog' },
   interview: { title: 'Interview-Bericht', summary: 'Erfüllungsgrad je Prüfpunkt und Massnahmen', detail: 'zusätzlich Befunde und Verbesserungen' },
+  bia: { title: 'BIA-Bericht', summary: 'Prozess, Ressourcen, Schadensanalyse, Wiederanlaufparameter, Notfallablauf, Unterschriften', detail: 'zusätzlich Begründungen und abhängige Schutzobjekte mit Soll/Ist' },
+  bia_overview: { title: 'BIA-Übersicht', summary: 'alle Geschäftsprozesse mit MTPD, RTO, RPO, MBCO, Status und Lücken', detail: 'zusätzlich die Lücken je Schutzobjekt' },
   measures: { title: 'Massnahmenliste', summary: 'die angezeigten Massnahmen (aktiver Filter)', detail: 'zusätzlich Beschreibung je Massnahme' },
 };
 

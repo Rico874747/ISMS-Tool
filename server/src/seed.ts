@@ -231,6 +231,49 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
   await bcm(aErp, 'rto', '1 Woche'); await bcm(aErp, 'rpo', '24 Stunden');
   await bcm(sDb, 'rto', '24 Stunden'); await bcm(sDb, 'rpo', '4 Stunden');
 
+  // Beispiel-BIA fuer den Prozess Energieabrechnung (Entwurf, Schritte 1 bis 5 erfasst)
+  const rm = (await one(db, `SELECT risk_model_id FROM risk_view WHERE tenant_id = $1 AND is_default`, [T])).risk_model_id;
+  const pOps = (await one(db, `SELECT id FROM person WHERE tenant_id = $1 AND user_id = $2`, [T, ops])).id;
+  const pCiso = (await one(db, `SELECT id FROM person WHERE tenant_id = $1 AND user_id = $2`, [T, ciso])).id;
+  const bia = await one(db, `INSERT INTO bia (tenant_id, ref_code, legal_entity_id, asset_id, title, owner_person_id, bcm_person_id, purpose, objectives, outputs, customers, peak_times,
+      risk_model_id, tolerance_level, impact_note, mtpd_level_id, rto_level_id, rpo_level_id, mbco_level_id, current_step, created_by)
+    VALUES ($1,$2,$3,$4,'BIA Energieabrechnung',$5,$6,$7,$8,$9,$10,$11,$12,3,$13,$14,$15,$16,$17,'parameter',$18) RETURNING id`,
+    [T, await nextRef(db, T, 'BIA'), netz.id, pAbr, pOps, pCiso,
+      'Verbrauch messen, abrechnen und Rechnungen an rund 60 000 Endkunden versenden.',
+      'Monatliche Rechnungsstellung termingerecht; korrekte Abrechnung nach StromVV; Liquidität sichern.',
+      'Rechnungen, Zwischenabrechnungen, Mahnungen, Auskünfte an Kunden', 'Endkunden, Finanzabteilung, Regulator (ElCom)',
+      'Monatsende und Jahresabschluss (Dezember/Januar)', rm,
+      'Ab 3 Tagen Rückstau, der in einer Woche nicht mehr aufgeholt werden kann; Liquiditätsengpass nach 2 Wochen.',
+      await bl('1 Woche'), await bl('72 Stunden'), await bl('24 Stunden'), await bl('50 % (eingeschränkt)'), ciso]);
+  for (const [kind, asset, name, nq, mq, key, sub, need] of [
+    ['staff', null, 'Team Abrechnung', 6, 2, false, 'Mitarbeitende Kundendienst (geschult)', '72 Stunden'],
+    ['staff', null, 'Fachverantwortliche SAP IS-U', 1, 1, true, 'externer SAP-Partner', '24 Stunden'],
+    ['application', aErp, 'Abrechnungssystem (ERP)', null, null, false, null, '72 Stunden'],
+    ['information', iKd, 'Kundenstammdaten und Verbrauchsdaten', null, null, false, null, '24 Stunden'],
+    ['supplier', null, 'Druck- und Versanddienstleister', null, null, false, 'Ersatzanbieter im Rahmenvertrag', '1 Woche'],
+  ] as const) {
+    await db.query(`INSERT INTO bia_resource (tenant_id, bia_id, kind, asset_id, name, normal_qty, min_qty, key_person, substitute, needed_level_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [T, bia.id, kind, asset, name, nq, mq, key, sub, await bl(need)]);
+  }
+  const cats = (await db.query(`SELECT id, code FROM impact_category WHERE risk_model_id = $1`, [rm])).rows;
+  const curve: Record<string, number[]> = { operational: [1, 1, 1, 2, 2, 3, 4, 4], legal: [1, 1, 1, 1, 2, 2, 3, 4], financial: [1, 1, 1, 1, 2, 2, 3, 4], reputation: [1, 1, 1, 1, 2, 3, 3, 4], privacy: [1, 1, 1, 1, 1, 1, 1, 1], safety: [1, 1, 1, 1, 1, 1, 1, 1] };
+  const tl = (await db.query(`SELECT id FROM bcm_level WHERE tenant_id = $1 AND kind = 'time' ORDER BY value`, [T])).rows;
+  for (const c of cats) for (const [n, t] of tl.entries()) {
+    const v = curve[c.code]?.[n];
+    if (v) await db.query(`INSERT INTO bia_impact (tenant_id, bia_id, impact_category_id, time_level_id, level_value) VALUES ($1,$2,$3,$4,$5)`, [T, bia.id, c.id, t.id, v]);
+  }
+  await db.query(`INSERT INTO bia_strategy (tenant_id, bia_id, kind, description, prerequisites, ready) VALUES
+    ($1,$2,'workaround','Akontorechnungen auf Basis Vorjahresverbrauch statt Ist-Abrechnung','Export der Vorjahreswerte monatlich offline ablegen',false),
+    ($1,$2,'restore','ERP aus Backup in Ausweich-Rechenzentrum wiederherstellen','Restore-Test mindestens jährlich',true)`, [T, bia.id]);
+  for (const [phase, desc, who, timing] of [
+    ['immediate', 'Ausfall an Notfallorganisation melden und Lage beurteilen', pOps, 'innert 1 Stunde'],
+    ['emergency', 'Akontorechnungen aus Offline-Export erstellen und versenden', pOps, 'ab Tag 3'],
+    ['recovery', 'ERP wiederherstellen und Verbrauchsdaten nachladen', pCiso, 'innert 72 Stunden'],
+    ['normalization', 'Ist-Abrechnung nachholen und Differenzen ausgleichen', pOps, 'innert 2 Wochen'],
+  ] as const) {
+    await db.query(`INSERT INTO bia_procedure_step (tenant_id, bia_id, phase, description, responsible_person_id, timing) VALUES ($1,$2,$3,$4,$5,$6)`, [T, bia.id, phase, desc, who, timing]);
+  }
+
   // Zweite, fachspezifische Risikoanalyse mit eigenem Modell 5x5 (Projekt)
   const m55 = await createSizedModel(db, T, { name: 'Projektrisiken 5×5', size: '5x5', status: 'active', description: 'Feineres Modell für Projekte und Produkte' });
   const pv = await one(db, `INSERT INTO risk_view (tenant_id, name, kind, description, legal_entity_id, risk_model_id, owner_id) VALUES ($1,'Projekt Smart-Meter-Rollout','project',$2,$3,$4,$5) RETURNING id`,

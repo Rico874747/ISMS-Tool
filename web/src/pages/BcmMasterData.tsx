@@ -1,4 +1,5 @@
-import { Paper, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core';
+import { Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Table, Text, Title } from '@mantine/core';
+import { useEffect, useState } from 'react';
 import { del, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
 import { CrudPage } from '../components/CrudPage';
@@ -17,6 +18,7 @@ export function BcmMasterData() {
   return (
     <Stack>
       <BcmApplicability />
+      <BiaSettings />
       <CrudPage entity="bcm_level" fields={LEVEL_FIELDS} title="BCM-Stufen"
         description="Frei definierbare Stufen. Zeitstufen gelten für MTPD, RTO und RPO (kleiner = strenger), Prozentstufen für MBCO (grösser = strenger)." />
     </Stack>
@@ -56,6 +58,28 @@ function BcmApplicability() {
           ))}
         </Table.Tbody>
       </Table>
+    </Paper>
+  );
+}
+
+/** Vorgaben fuer die Business Impact Analyse */
+function BiaSettings() {
+  const { canWrite } = useApp();
+  const { data, reload } = useApi<any>('/api/bcm-settings');
+  const model = useApi<any>('/api/risk-model').data;
+  const [v, setV] = useState<any>(null);
+  useEffect(() => { if (data) setV({ ...data }); }, [data]);
+  if (!v) return null;
+  return (
+    <Paper withBorder p="md">
+      <Title order={4}>Business Impact Analyse</Title>
+      <Text size="sm" c="dimmed" mb="sm">Vorgaben für neue BIAs. Die Schwelle bestimmt den MTPD-Vorschlag: erster Zeitpunkt, ab dem eine Auswirkung diese Stufe erreicht.</Text>
+      <Group align="flex-end">
+        <Select w={260} label="Schaden nicht tragbar ab Stufe" disabled={!canWrite} allowDeselect={false} value={String(v.bia_tolerance_level)}
+          data={(model?.impact ?? []).map((l: any) => ({ value: String(l.value), label: `${l.value} ${l.label}` }))} onChange={(x) => setV({ ...v, bia_tolerance_level: Number(x) })} />
+        <NumberInput w={220} label="Überprüfung alle (Monate)" min={1} max={60} disabled={!canWrite} value={v.review_interval_months} onChange={(x) => setV({ ...v, review_interval_months: Number(x) })} />
+        {canWrite && <Button onClick={() => run(() => put('/api/bcm-settings', v), reload, 'Gespeichert')}>Speichern</Button>}
+      </Group>
     </Paper>
   );
 }

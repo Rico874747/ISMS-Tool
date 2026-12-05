@@ -2,9 +2,10 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../db.js';
+import { biaFull } from './bia.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import {
-  type Branding, type Content, CONFIDENTIALITY, chip, document, fmtDate, heatmap, kpis, lab, MUTED, NAVY, render, signatures, table, txt,
+  type Branding, type Content, CONFIDENTIALITY, chip, readable, zebra, document, fmtDate, heatmap, kpis, lab, MUTED, NAVY, render, signatures, table, txt,
 } from '../reports/pdf.js';
 
 type Scope = 'summary' | 'detail';
@@ -12,8 +13,113 @@ interface ReportBody { confidentiality?: string; scope?: Scope; params?: Record<
 
 const REPORT_TITLES: Record<string, string> = {
   risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'Erklärung zur Anwendbarkeit (SoA)',
-  interview: 'Interview-Bericht (Gap-Analyse)', measures: 'Massnahmenliste',
+  interview: 'Interview-Bericht (Gap-Analyse)', measures: 'Massnahmenliste', bia: 'Business Impact Analyse', bia_overview: 'BIA-Übersicht',
 };
+
+const BIA_L: Record<string, Record<string, string>> = {
+  status: { draft: 'Entwurf', in_review: 'in Prüfung', approved: 'freigegeben', superseded: 'ersetzt' },
+  kind: { staff: 'Personal', application: 'Applikation', system: 'System / Plattform', infrastructure: 'Infrastruktur / Gebäude', information: 'Information', supplier: 'Extern', upstream: 'vorgelagerter Prozess', downstream: 'nachgelagerter Prozess', other: 'Weitere' },
+  strategy: { workaround: 'manueller Workaround', alternate_site: 'Ausweichstandort / Homeoffice', alternate_supplier: 'Ersatzlieferant', redundancy: 'Redundanz', restore: 'Wiederherstellung (Backup)', outsourcing: 'Auslagerung', other: 'andere' },
+  phase: { immediate: 'Sofortmassnahmen', emergency: 'Notbetrieb', recovery: 'Wiederanlauf', normalization: 'Rückkehr zum Normalbetrieb' },
+};
+const bl = (g: string, v: unknown) => (v == null ? '–' : BIA_L[g]?.[String(v)] ?? String(v));
+
+// ---------------------------------------------------------------- BIA-Bericht
+async function biaReport(db: Db, p: Record<string, any>, scope: Scope) {
+  const d = await biaFull(db, p.id);
+  if (!d) throw Object.assign(new Error('BIA nicht gefunden'), { statusCode: 404 });
+  const b = d.bia;
+  const lv = (id: string | null) => d.levels.find((l: any) => l.id === id)?.label ?? '–';
+  const body: Content[] = [];
+  body.push(kpis([['MTPD', lv(b.mtpd_level_id)], ['RTO', lv(b.rto_level_id)], ['RPO', lv(b.rpo_level_id)], ['MBCO', lv(b.mbco_level_id)]]));
+  body.push({ text: '1  Geschäftsprozess', style: 'h1', headlineLevel: 1 });
+  body.push({ table: { widths: [120, '*'], body: [['Zweck', txt(b.purpose)], ['Ziele', txt(b.objectives)], ['Produkte und Leistungen', txt(b.outputs)], ['Empfänger', txt(b.customers)],
+    ['Spitzenzeiten', txt(b.peak_times)]].map(([k, v]) => [{ text: k, bold: true, color: NAVY }, v]) }, layout: zebra, margin: [0, 2, 0, 6] });
+  body.push({ text: '2  Ressourcen und Abhängigkeiten', style: 'h1', headlineLevel: 1 });
+  body.push(d.resources.length ? table(['Art', 'Ressource', 'Normal', 'Notbetrieb', 'Stellvertretung / Alternative', 'benötigt nach'], d.resources.map((r: any) => [bl('kind', r.kind),
+    { stack: [{ text: `${r.name}${r.asset_ref ? ` (${r.asset_ref})` : ''}${r.key_person ? '  · Schlüsselperson' : ''}` }, ...(r.description ? [{ text: r.description, style: 'small' }] : [])] },
+    r.normal_qty == null ? '–' : String(Number(r.normal_qty)), r.min_qty == null ? '–' : String(Number(r.min_qty)), txt(r.substitute), txt(r.needed_label)]), [80, '*', 40, 50, 110, 60])
+    : { text: 'Keine Ressourcen erfasst.', color: MUTED });
+  body.push({ text: '3  Schadensanalyse über die Zeit', style: 'h1', headlineLevel: 1 });
+  const times = d.levels.filter((l: any) => l.kind === 'time');
+  const im = d.impactModel;
+  const cell = (c: string, t: string) => d.impacts.find((i: any) => i.impact_category_id === c && i.time_level_id === t)?.level_value ?? null;
+  const colorOf = (v: number | null) => { const l = im.levels.find((x: any) => x.value === v); return l ? (l.color ?? im.model.levelDefs.find((x: any) => x.label === l.label)?.color ?? null) : null; };
+  if (d.impacts.length) {
+    body.push({
+      table: { headerRows: 1, widths: [96, ...times.map(() => '*')], body: [
+        [{ text: 'Auswirkung', style: 'th' }, ...times.map((t: any) => ({ text: t.label, style: 'th', alignment: 'center' }))],
+        ...im.categories.map((c: any) => [{ text: c.name, fontSize: 8 }, ...times.map((t: any) => {
+          const v = cell(c.id, t.id); const col = colorOf(v);
+          return { text: v == null ? '' : `${v}${v >= d.tolerance ? ' !' : ''}`, alignment: 'center', bold: v != null && v >= d.tolerance, fillColor: col ?? undefined, color: col ? readable(col) : undefined };
+        })]),
+      ] },
+      layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#ffffff', vLineColor: () => '#ffffff', paddingTop: () => 4, paddingBottom: () => 4 },
+      margin: [0, 2, 0, 4],
+    });
+    body.push({ text: `Stufen: ${im.levels.map((l: any) => `${l.value} ${l.label}`).join(', ')}. «!» = nicht tragbar (ab Stufe ${d.tolerance}). Vorschlag MTPD: ${d.proposal?.level?.label ?? '–'}${d.proposal && !d.proposal.reached ? ' (Schwelle nie erreicht)' : ''}.`, style: 'small' });
+    if (b.impact_note) body.push({ text: b.impact_note, margin: [0, 4, 0, 0] });
+  } else body.push({ text: 'Noch keine Schadensanalyse erfasst.', color: MUTED });
+  body.push({ text: '4  Wiederanlaufparameter', style: 'h1', headlineLevel: 1 });
+  body.push(table(['Wert', 'Bedeutung', 'Festlegung'], [
+    ['MTPD', 'maximal tolerierbare Ausfallzeit', b.mtpd_override_reason ? { stack: [lv(b.mtpd_level_id), { text: `Abweichung vom Vorschlag: ${b.mtpd_override_reason}`, style: 'small' }] } : lv(b.mtpd_level_id)],
+    ['RTO', 'Wiederanlaufzeit (Ziel)', lv(b.rto_level_id)], ['RPO', 'maximal tolerierbarer Datenverlust', lv(b.rpo_level_id)], ['MBCO', 'Mindestniveau im Notbetrieb', lv(b.mbco_level_id)],
+  ], [50, 170, '*']));
+  if (b.parameter_note) body.push({ text: b.parameter_note });
+  for (const w of d.warnings) body.push({ text: `Hinweis: ${w}`, color: '#e8590c' });
+  if (d.gaps.length) body.push({ text: `${d.gaps.length} Lücken: ${d.gaps.map((g: any) => `${g.ref_code} ${g.parameter} Soll ${g.target}, Ist ${g.actual}`).join('; ')}`, color: '#c92a2a', margin: [0, 4, 0, 0] });
+  if (scope === 'detail' && d.dependents.length) {
+    body.push({ text: 'Abhängige Schutzobjekte (Soll aus diesem Prozess)', style: 'h2', headlineLevel: 1 });
+    body.push(table(['Schutzobjekt', 'Wert', 'Soll', 'Ist', ''], d.dependents.flatMap((x: any) => x.values.map((v: any, i: number) => [i ? '' : { text: `${x.ref_code} ${x.name}`, bold: true }, v.label, txt(v.target), txt(v.actual),
+      v.gap ? { text: 'Lücke', color: '#c92a2a', bold: true } : ''])), ['*', 40, 70, 70, 40]));
+  }
+  body.push({ text: '5  Notfallstrategie und Notfallablauf', style: 'h1', headlineLevel: 1 });
+  body.push(d.strategies.length ? table(['Art', 'Strategie', 'Voraussetzungen', 'vorbereitet', 'Massnahme'], d.strategies.map((x: any) => [bl('strategy', x.kind), txt(x.description), txt(x.prerequisites),
+    x.ready ? 'ja' : 'offen', x.measure_ref ? `${x.measure_ref} (${lab('measure_status', x.measure_status)}${x.measure_due ? `, ${fmtDate(x.measure_due)}` : ''})` : '–']), [80, '*', 120, 50, 90])
+    : { text: 'Keine Strategie erfasst.', color: MUTED });
+  if (b.strategy_note) body.push({ text: b.strategy_note });
+  for (const ph of ['immediate', 'emergency', 'recovery', 'normalization']) {
+    const list = d.steps.filter((x: any) => x.phase === ph);
+    if (!list.length) continue;
+    body.push({ text: bl('phase', ph), style: 'h2', headlineLevel: 1 });
+    body.push(table(['Nr.', 'Was ist zu tun', 'Zuständig', 'Zeitpunkt', 'Hilfsmittel'], list.map((x: any, n: number) => [String(n + 1), txt(x.description), txt(x.responsible_name), txt(x.timing), txt(x.resources)]),
+      [22, '*', 90, 70, 90]));
+  }
+  if (b.review_note) body.push({ text: 'Hinweis der Prüfung', style: 'h2', headlineLevel: 1 }, { text: b.review_note });
+  body.push(signatures([{ role: 'Prozesseigner', name: b.owner_name, note: 'Bestätigt Beschreibung, Bewertung und Notfallablauf.' },
+    { role: 'BCM-Verantwortliche/r', name: b.bcm_name, note: 'Geprüft und freigegeben.' }], '6  Prüfung und Freigabe'));
+  return {
+    subtitle: `${b.ref_code} Version ${b.version_no} · ${b.asset_name}`,
+    facts: [['BIA', `${b.ref_code} ${b.title}, Version ${b.version_no}`], ['Geschäftsprozess', `${b.asset_ref} ${b.asset_name}`], ['Gesellschaft', txt(b.legal_entity_name)],
+      ['Prozesseigner', txt(b.owner_name)], ['BCM-Verantwortliche/r', txt(b.bcm_name)],
+      ['Status', `${bl('status', b.status)}${b.approved_at ? `, freigegeben am ${fmtDate(b.approved_at)} durch ${b.approved_by_name ?? ''}` : ''}`],
+      ['Nächste Überprüfung', fmtDate(b.next_review_at)]] as [string, string][],
+    body, objectId: b.id as string,
+  };
+}
+
+// ---------------------------------------------------------------- BIA-Uebersicht
+async function biaOverview(get: ReturnType<typeof api>, db: Db, p: Record<string, any>, scope: Scope) {
+  const rows = (await get<any[]>(`/api/bias${q({ le: p.le })}`)).filter((r) => r.is_latest);
+  const body: Content[] = [];
+  body.push(kpis([['Prozesse mit BIA', rows.length], ['freigegeben', rows.filter((r) => r.status === 'approved').length], ['in Arbeit', rows.filter((r) => ['draft', 'in_review'].includes(r.status)).length],
+    ['mit Lücken', rows.filter((r) => r.gaps > 0).length]]));
+  const today = new Date().toISOString().slice(0, 10);
+  body.push(table(['Nr.', 'Geschäftsprozess', 'Gesellschaft', 'Prozesseigner', 'MTPD', 'RTO', 'RPO', 'MBCO', 'Status', 'Überprüfung', 'Lücken'], rows.map((r) => [
+    `${r.ref_code} v${r.version_no}`, `${r.asset_ref} ${r.asset_name}`, txt(r.legal_entity_name), txt(r.owner_name), txt(r.mtpd), txt(r.rto), txt(r.rpo), txt(r.mbco), bl('status', r.status),
+    { text: fmtDate(r.next_review_at), color: r.next_review_at && String(r.next_review_at).slice(0, 10) < today ? '#c92a2a' : undefined },
+    r.gaps ? { text: String(r.gaps), color: '#c92a2a', bold: true, alignment: 'right' } : { text: '0', alignment: 'right' }]),
+    [56, '*', 80, 76, 50, 50, 50, 84, 54, 56, 32]));
+  if (scope === 'detail') {
+    for (const r of rows.filter((x) => x.gaps > 0)) {
+      const d = await biaFull(db, r.id);
+      if (!d) continue;
+      body.push({ text: `Lücken ${r.ref_code} ${r.asset_name}`, style: 'h2', headlineLevel: 1 });
+      body.push(table(['Schutzobjekt', 'Wert', 'Soll', 'Ist'], d.gaps.map((g: any) => [`${g.ref_code} ${g.name}`, g.parameter, txt(g.target), txt(g.actual)]), ['*', 50, 90, 90]));
+    }
+  }
+  return { subtitle: 'alle Geschäftsprozesse', facts: [['Umfang', `${rows.length} Geschäftsprozesse (jeweils aktuelle Version)`]] as [string, string][], body, landscape: true };
+}
 
 const MAX_LOGO = 2 * 1024 * 1024;
 
@@ -371,8 +477,10 @@ export async function reportRoutes(app: FastifyInstance) {
           built = { subtitle: r.title, facts: r.facts, body: r.body, objectId: p.id };
         } else if (type === 'soa') built = await soaReport(get, db, p, scope);
         else if (type === 'interview') built = await interviewReport(get, db, p, scope);
+        else if (type === 'bia') built = await biaReport(db, p, scope);
+        else if (type === 'bia_overview') built = await biaOverview(get, db, p, scope);
         else built = await measureReport(get, p, scope);
-        if (scope === 'detail' && type !== 'risk_sheet') title += ' (Detail)';
+        if (scope === 'detail' && !['risk_sheet', 'bia'].includes(type)) title += ' (Detail)';
         const def = document(brand, { title, subtitle: built.subtitle, confidentiality: conf, createdBy: user, facts: built.facts, orientation: built.landscape ? 'landscape' : 'portrait' }, built.body);
         const { buffer, pages } = await render(def);
         const logged: Record<string, any> = { ...p, scope };

@@ -18,6 +18,7 @@ import { Interviews } from './pages/Interviews';
 import { InterviewMask } from './pages/InterviewMask';
 import { ChecklistEditor } from './pages/ChecklistEditor';
 import { HazardMatrix } from './pages/Matrices';
+import { BiaDetail, BiaList } from './pages/Bia';
 
 export function App() {
   const { me } = useApp();
@@ -30,6 +31,8 @@ export function App() {
         <Route path="/schutzobjekte/:id" element={<AssetDetail />} />
         <Route path="/risiken" element={<Risks />} />
         <Route path="/risiken/:id" element={<RiskDetail />} />
+        <Route path="/bia" element={<BiaList />} />
+        <Route path="/bia/:id" element={<BiaDetail />} />
         <Route path="/controls" element={<Controls />} />
         <Route path="/controls/:id" element={<ControlDetail />} />
         <Route path="/kataloge" element={<Catalogs />} />
