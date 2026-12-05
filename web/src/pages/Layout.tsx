@@ -11,13 +11,13 @@ import { useRef } from '../components/fields';
 const NAV = [
   { to: '/', label: 'Übersicht', icon: IconDashboard },
   { to: '/schutzobjekte', label: 'Schutzobjekte', icon: IconBox },
-  { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
   { to: '/controls', label: 'Controls', icon: IconShieldCheck },
-  { to: '/erfuellungsmatrix', label: 'Erfüllungsmatrix', icon: IconGridDots },
+  { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
   { to: '/interviews', label: 'Interviews', icon: IconMessages },
-  { to: '/gefaehrdungsmatrix', label: 'Gefährdungsmatrix', icon: IconTable },
   { to: '/massnahmen', label: 'Massnahmen', icon: IconChecklist },
   { to: '/kataloge', label: 'Kataloge und SoA', icon: IconBook },
+  { to: '/erfuellungsmatrix', label: 'Erfüllungsmatrix', icon: IconGridDots },
+  { to: '/gefaehrdungsmatrix', label: 'Gefährdungsmatrix', icon: IconTable },
   { to: '/stammdaten', label: 'Stammdaten', icon: IconSettings },
 ];
 
