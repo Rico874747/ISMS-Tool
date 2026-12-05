@@ -85,7 +85,9 @@ export function ControlDetail() {
                   <Text size="sm"><b>{r.code}</b> {r.title} <Text span size="xs" c="dimmed">({r.framework_name}{r.coverage ? `, ${r.coverage === 'full' ? 'vollständig' : 'teilweise'}` : ''})</Text></Text>
                   {canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/link/control_requirement?control_id=${id}&requirement_id=${r.requirement_id}`), reload)}><IconTrash size={14} /></ActionIcon>}
                 </Group>
-                {(r.text || r.guidance) && <Spoiler maxHeight={0} showLabel="Normtext anzeigen" hideLabel="ausblenden">
+                {(r.text || r.guidance || r.summary || r.description) && <Spoiler maxHeight={0} showLabel="Normtext anzeigen" hideLabel="ausblenden">
+                  {r.summary && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Kurzfassung:</b> {r.summary}</Text>}
+                  {r.description && r.description !== r.summary && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Beschreibung:</b> {r.description}</Text>}
                   {r.text && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Massnahme:</b> {r.text}</Text>}
                   {r.purpose && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Zweck:</b> {r.purpose}</Text>}
                   {r.guidance && <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}><b>Umsetzungshinweise:</b> {r.guidance}</Text>}

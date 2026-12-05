@@ -60,7 +60,7 @@ export async function controlForRequirement(db: Db, tenantId: string, requiremen
   const existing = (await db.query(`SELECT c.id FROM control c WHERE c.archived_at IS NULL AND (c.source_requirement_id = $1
       OR EXISTS (SELECT 1 FROM control_requirement cr WHERE cr.control_id = c.id AND cr.requirement_id = $1)) ORDER BY c.source_requirement_id IS NULL LIMIT 1`, [requirementId])).rows[0];
   if (existing) return { id: existing.id as string, created: false };
-  const q = (await db.query(`SELECT q.id, q.code, q.level, t.title, t.text, t.purpose, t.guidance,
+  const q = (await db.query(`SELECT q.id, q.code, q.level, t.title, t.text, t.summary, t.description, t.purpose, t.guidance,
       (SELECT lower(value) FROM requirement_attribute a WHERE a.requirement_id = q.id AND a.dimension IN ('Control type','Controltyp','Massnahmentyp') ORDER BY value LIMIT 1) AS ctype,
       (SELECT json_agg(json_build_object('code', d.org_role_code, 'name', r.name) ORDER BY d.org_role_code) FROM requirement_role_default d
          LEFT JOIN org_role r ON r.code = d.org_role_code WHERE d.requirement_id = q.id AND d.raci_type = 'R') AS roles
@@ -69,7 +69,7 @@ export async function controlForRequirement(db: Db, tenantId: string, requiremen
   const ctype = String(q.ctype ?? '').replace(/^#/, '');
   const c = (await db.query(`INSERT INTO control (tenant_id, ref_code, name, description, control_type, nature, implementation_status, origin, source_requirement_id, custom_fields)
     VALUES (current_tenant(),$1,$2,$3,$4,$5,'planned','catalog',$6,$7) RETURNING id`,
-    [await nextRef(db, tenantId, 'CTL'), `${q.code} ${q.title ?? ''}`.trim(), q.text, CONTROL_TYPE[ctype] ?? null, NATURE[chapterOf(q.code)] ?? null, q.id,
+    [await nextRef(db, tenantId, 'CTL'), `${q.code} ${q.title ?? ''}`.trim(), q.text ?? q.summary ?? q.description, CONTROL_TYPE[ctype] ?? null, NATURE[chapterOf(q.code)] ?? null, q.id,
       JSON.stringify({ responsible_roles: q.roles ?? [] })])).rows[0];
   await db.query(`INSERT INTO control_requirement (tenant_id, control_id, requirement_id, coverage) VALUES (current_tenant(),$1,$2,'full') ON CONFLICT DO NOTHING`, [c.id, q.id]);
   // RACI aus der Katalogvorlage vorbelegen (D = R)

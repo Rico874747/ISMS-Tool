@@ -150,11 +150,12 @@ export function InterviewMask() {
                   <Badge size="sm" variant="light">{label('item_source', it.source_type)}</Badge>
                   {detail.control && <Badge size="sm" variant="outline">Control {detail.control.ref_code}</Badge>}
                 </Group>
-                <Text size="sm" mt={4} style={{ whiteSpace: 'pre-wrap' }}>{req?.text ?? it.question ?? detail.control?.description ?? ''}</Text>
+                <Text size="sm" mt={4} style={{ whiteSpace: 'pre-wrap' }}>{req?.text ?? req?.summary ?? it.question ?? detail.control?.description ?? ''}</Text>
               </div>
               {detail.entityStatus && <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>bisher {detail.entityStatus.fulfillment_pct} %</Badge>}
             </Group>
             <Accordion multiple variant="separated" mt="xs" chevronPosition="left" styles={{ control: { paddingTop: 2, paddingBottom: 2 } }}>
+              {req?.description && req.description !== (req.text ?? req.summary) && <Accordion.Item value="beschreibung"><Accordion.Control><Text size="sm">Beschreibung</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req.description}</Text></Accordion.Panel></Accordion.Item>}
               {req?.purpose && <Accordion.Item value="zweck"><Accordion.Control><Text size="sm">Zweck</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req.purpose}</Text></Accordion.Panel></Accordion.Item>}
               {(req?.guidance || it.guidance) && <Accordion.Item value="anleitung"><Accordion.Control><Text size="sm">Anleitung</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req?.guidance ?? it.guidance}</Text></Accordion.Panel></Accordion.Item>}
               {detail.criteria.length > 0 && <Accordion.Item value="kriterien"><Accordion.Control><Text size="sm">Akzeptanzkriterien ({detail.criteria.length})</Text></Accordion.Control>

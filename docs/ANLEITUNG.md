@@ -106,16 +106,18 @@ Am Schutzobjekt unter «Weitere Angaben» › **Kontinuität (BCM)**: MTPD (maxi
 
 ### ISO 27001 / 27002 importieren
 
-Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe. Drei Formate werden automatisch erkannt:
+Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe mit dem Import-Assistenten in drei Schritten:
 
-- **Ihre Massnahmen-Importvorlage** (Excel mit den Blättern «Kapitel» und «Einträge», Spalten «Text D», «Hilfetext D», Rollen R1 bis Rn). Massnahme, Zweck und Anleitung werden aus «Text D» getrennt, die Attribute (#Preventive usw.) aus «Hilfetext D», und ein «D» in einer Rollenspalte wird als verantwortliche Rolle (RACI «R») übernommen. Für die englischen Texte wählen Sie beim Import die Sprache «Englisch».
-- **Die Excel-Vorlage dieses Tools** (Knopf **Excel-Vorlage**, liegt auch im Ordner `vorlagen`): Codes 5.1 bis 8.34 sind vorbereitet, Sie ergänzen Titel und Texte.
-- **JSON** im Format des Projekts.
+1. **Kataloge und SoA** › **Katalog importieren**: Ziel (neuer Katalog mit Name, Version, Herausgeber oder Aktualisieren eines bestehenden), Datei und Sprache wählen › **Weiter**.
+2. **Zuordnung**: LUEG schlägt anhand der Spaltenköpfe vor, welche Spalte in welches Feld kommt, und Sie legen fest, was importiert wird. Felder: Titel, Kurzfassung, Beschreibung, Massnahme, Zweck, Anleitung, Weitere Informationen. Je Feld wählen Sie die Spalte und den Teil der Zelle (ganze Zelle, nur erste Zeile, ohne erste Zeile oder ein Abschnitt wie «Zweck»). Leer gelassene Felder werden nicht importiert. Dazu kommen die Nummer (z.B. aus Kapitel, Unterkapitel und Massnahme; «4/1/0» wird «4.1»), Kapitel- und Unterkapiteltitel aus eigenen Blättern, die Spalte «Aktion» (Zeilen mit D werden übersprungen), Rollen-Spalten R1 bis Rn (D gilt als RACI «R»), Attribute, Key Control, Priorität, Muss, Gewicht und weitere Spalten als Zusatzfelder.
+3. **Vorschau und Import**: Die Tabelle zeigt Nummer, Ebene, Titel, Kurzfassung und Beschreibung. Optional verknüpfen Sie den Katalog mit einem anderen (Anhang A der ISO 27001, z.B. A.5.1, mit ISO 27002 5.1). Die Zuordnung speichern Sie als **Importprofil**. Beim nächsten Import derselben Vorlage wird es automatisch erkannt. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
 
-1. **Kataloge und SoA** › **Katalog importieren** › Datei wählen › **Probelauf**. Der Probelauf zeigt, wie viele Kapitel, Anforderungen und Rollen erkannt wurden.
-2. Name (z.B. «ISO/IEC 27002») und Version (z.B. «2022») prüfen › **Importieren**. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
+Beispiel ISO 27001 Kundenvorlage (Blätter «Kapitel», «Unterkapitel», «Einträge»): «Text D» wird zur Kurzfassung (erste Zeile = Titel), «Kurztext D» zur Beschreibung. Bei der ISO 27002 Kundenvorlage werden Massnahme, Zweck und Anleitung aus «Text D» getrennt.
+
+JSON-Dateien und die **Excel-Vorlage dieses Tools** (Knopf **Excel-Vorlage**, liegt auch im Ordner `vorlagen`) werden ohne Zuordnung direkt eingelesen (Probelauf, dann Import).
+
 3. **Als Controls übernehmen**: alle Anforderungen oder eine Auswahl (Kapitel, Attribut, verantwortliche Rolle) werden 1:1 zu Controls mit Massnahmentext und verantwortlichen Rollen. Auf Wunsch entstehen Standardregeln: Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen.
-4. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Normtext, Attribute und Rollen.
+4. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Kurzfassung, Beschreibung, Normtext, Attribute und Rollen.
 
 ### Controls den Schutzobjekten zuordnen
 

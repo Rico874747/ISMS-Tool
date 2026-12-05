@@ -7,6 +7,7 @@ import { useApp } from '../ctx';
 import { invalidateRefs, useRef } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
 import { PrintButton } from '../components/PrintButton';
+import { CatalogImportWizard } from '../components/CatalogImportWizard';
 
 export function Catalogs() {
   const { canWrite, le, leQuery } = useApp();
@@ -76,6 +77,8 @@ export function Catalogs() {
       )}
       <Modal opened={!!detail} onClose={() => setDetail(null)} size="xl" title={detail ? `${detail.code} ${detail.title}` : ''}>
         {detail && <Stack gap="xs">
+          {detail.summary && <><Text fw={600} size="sm">Kurzfassung</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.summary}</Text></>}
+          {detail.description && detail.description !== detail.summary && <><Text fw={600} size="sm">Beschreibung</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.description}</Text></>}
           {detail.text && <><Text fw={600} size="sm">Massnahme</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.text}</Text></>}
           {detail.purpose && <><Text fw={600} size="sm">Zweck</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.purpose}</Text></>}
           {detail.guidance && <><Text fw={600} size="sm">Anleitung</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.guidance}</Text></>}
@@ -88,58 +91,8 @@ export function Catalogs() {
         </Stack>}
       </Modal>
       {adopting && <AdoptModal fw={fw!} rows={rows} onClose={() => setAdopting(false)} onDone={() => { setAdopting(false); invalidateRefs('control'); soa.reload(); }} />}
-      <ImportModal opened={importing} onClose={() => setImporting(false)} frameworks={fws.data ?? []} onDone={(id) => { fws.reload(); setFw(id); soa.reload(); }} />
+      <CatalogImportWizard opened={importing} onClose={() => setImporting(false)} frameworks={fws.data ?? []} onDone={(id) => { fws.reload(); setFw(id); soa.reload(); }} />
     </Stack>
-  );
-}
-
-function ImportModal({ opened, onClose, frameworks, onDone }: { opened: boolean; onClose: () => void; frameworks: any[]; onDone: (id: string) => void }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [target, setTarget] = useState<string>('neu');
-  const [name, setName] = useState('');
-  const [version, setVersion] = useState('');
-  const [language, setLanguage] = useState('de');
-  const [preview, setPreview] = useState<any>(null);
-  const [busy, setBusy] = useState(false);
-  const send = async (dry: boolean) => {
-    if (!file) return;
-    const form = new FormData();
-    form.append('dry_run', String(dry));
-    form.append('language', language);
-    if (target !== 'neu') form.append('framework_version_id', target); else { form.append('name', name); form.append('version', version); }
-    form.append('file', file);
-    setBusy(true);
-    await run(async () => {
-      const res = await api('/api/catalog/import', { form });
-      if (dry) {
-        setPreview(res);
-        if (!name && res.suggestedName) setName(res.suggestedName);
-        if (!version && res.suggestedVersion) setVersion(res.suggestedVersion);
-      } else { onDone(res.frameworkVersionId); onClose(); setPreview(null); setFile(null); }
-    }, undefined, dry ? undefined : 'Katalog importiert');
-    setBusy(false);
-  };
-  return (
-    <Modal opened={opened} onClose={onClose} title="Katalog importieren" size="lg">
-      <Stack>
-        <Text size="sm" c="dimmed">Unterstützt: die Excel-Vorlage dieses Tools, Ihre Massnahmen-Importvorlage (Blätter «Kapitel» und «Einträge», Rollen-Spalten R1 bis Rn) und JSON. Das Format wird automatisch erkannt.</Text>
-        <Select label="Ziel" data={[{ value: 'neu', label: 'Neuer Katalog' }, ...frameworks.map((f) => ({ value: f.id, label: `Aktualisieren: ${f.name} (${f.version})` }))]} value={target} onChange={(v) => { setTarget(v ?? 'neu'); setPreview(null); }} />
-        {target === 'neu' && <Group grow><TextInput label="Name" placeholder="z.B. ISO/IEC 27002" value={name} onChange={(e) => setName(e.currentTarget.value)} /><TextInput label="Version" placeholder="z.B. 2022" value={version} onChange={(e) => setVersion(e.currentTarget.value)} /></Group>}
-        <Group grow>
-          <FileInput label="Datei (.xlsx oder .json)" accept=".xlsx,.json" value={file} onChange={(f) => { setFile(f); setPreview(null); }} placeholder="Datei wählen" />
-          <Select label="Sprache der Texte" data={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'Englisch' }]} value={language} onChange={(v) => { setLanguage(v ?? 'de'); setPreview(null); }} allowDeselect={false} />
-        </Group>
-        {preview && <Alert color="indigo" title={`Probelauf: ${preview.stats.format}`}>
-          <Text size="sm">{preview.stats.total} Einträge erkannt: {preview.stats.new} neu, {preview.stats.updated} aktualisiert, davon {preview.stats.controls} Anforderungen{preview.stats.roles ? `, ${preview.stats.roles} Rollen` : ''}.</Text>
-          {preview.preview?.[0] && <Text size="xs" mt={4} c="dimmed">Beispiel: {preview.preview[0].code} {preview.preview[0].title}</Text>}
-          {preview.warnings.length > 0 && <List size="xs" mt="xs">{preview.warnings.slice(0, 8).map((w: string) => <List.Item key={w}>{w}</List.Item>)}</List>}
-        </Alert>}
-        <Group justify="flex-end">
-          <Button variant="default" disabled={!file} loading={busy} onClick={() => send(true)}>Probelauf</Button>
-          <Button disabled={!file || !preview || preview.stats.total === 0 || (target === 'neu' && !name)} loading={busy} onClick={() => send(false)}>Importieren</Button>
-        </Group>
-      </Stack>
-    </Modal>
   );
 }
 

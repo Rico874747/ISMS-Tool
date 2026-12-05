@@ -76,6 +76,8 @@ export interface CatalogItem {
   parent: string;            // Code des uebergeordneten Eintrags ('' = oberste Ebene)
   level: 'chapter' | 'section' | 'control';
   title: string;
+  summary?: string;          // Kurzfassung
+  description?: string;      // Beschreibung
   text?: string;
   purpose?: string;
   guidance?: string;
@@ -86,6 +88,7 @@ export interface CatalogItem {
   mandatory?: boolean;
   weight?: number;
   roles: { code: string; name: string; raci: 'R' | 'A' | 'C' | 'I' }[];
+  custom?: Record<string, string>;   // weitere Spalten (Zusatzfelder)
 }
 export interface ParsedCatalog { format: string; framework?: string; version?: string; language: string; source?: string; items: CatalogItem[]; warnings: string[] }
 
@@ -97,7 +100,7 @@ const yes = (s: string) => /^(ja|yes|y|j|x|true|1)$/i.test(s.trim());
 const num = (s: string) => (s.trim() === '' || isNaN(Number(s.replace(',', '.'))) ? undefined : Number(s.replace(',', '.')));
 
 /** Uebergeordnete Codes ableiten und pruefen */
-function finish(p: ParsedCatalog): ParsedCatalog {
+export function finish(p: ParsedCatalog): ParsedCatalog {
   const codes = new Set<string>();
   const items: CatalogItem[] = [];
   for (const it of p.items) {
@@ -319,17 +322,17 @@ export async function writeCatalog(db: Db, p: ParsedCatalog, target: { versionId
   const ids = await existingCodes(db, versionId);
   const knownRoles = new Set((await db.query('SELECT code FROM org_role')).rows.map((r) => r.code));
   for (const [i, it] of p.items.entries()) {
-    const row = (await db.query(`INSERT INTO requirement (tenant_id, framework_version_id, code, level, is_key_control, priority, mandatory, weight, sort_order, is_certifiable)
-      VALUES (current_tenant(),$1,$2,$3,coalesce($4::boolean, false),$5,coalesce($6::boolean, false),coalesce($7::numeric, 1),$8,$3 = 'control')
+    const row = (await db.query(`INSERT INTO requirement (tenant_id, framework_version_id, code, level, is_key_control, priority, mandatory, weight, sort_order, is_certifiable, custom_fields)
+      VALUES (current_tenant(),$1,$2,$3,coalesce($4::boolean, false),$5,coalesce($6::boolean, false),coalesce($7::numeric, 1),$8,$3 = 'control',$9)
       ON CONFLICT (framework_version_id, code) DO UPDATE SET level = EXCLUDED.level, is_key_control = EXCLUDED.is_key_control, priority = EXCLUDED.priority,
-        mandatory = EXCLUDED.mandatory, weight = EXCLUDED.weight, sort_order = EXCLUDED.sort_order RETURNING id`,
-      [versionId, it.code, it.level, it.keyControl ?? null, it.priority ?? null, it.mandatory ?? null, it.weight ?? null, i])).rows[0];
+        mandatory = EXCLUDED.mandatory, weight = EXCLUDED.weight, sort_order = EXCLUDED.sort_order, custom_fields = EXCLUDED.custom_fields RETURNING id`,
+      [versionId, it.code, it.level, it.keyControl ?? null, it.priority ?? null, it.mandatory ?? null, it.weight ?? null, i, JSON.stringify(it.custom ?? {})])).rows[0];
     ids.set(it.code, row.id);
-    await db.query(`INSERT INTO requirement_text (requirement_id, language, tenant_id, title, text, purpose, guidance, other_information)
-      VALUES ($1,$2,current_tenant(),$3,$4,$5,$6,$7)
+    await db.query(`INSERT INTO requirement_text (requirement_id, language, tenant_id, title, text, purpose, guidance, other_information, summary, description)
+      VALUES ($1,$2,current_tenant(),$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (requirement_id, language) DO UPDATE SET title = EXCLUDED.title, text = EXCLUDED.text, purpose = EXCLUDED.purpose,
-        guidance = EXCLUDED.guidance, other_information = EXCLUDED.other_information`,
-      [row.id, p.language, it.title, it.text || null, it.purpose || null, it.guidance || null, it.other || null]);
+        guidance = EXCLUDED.guidance, other_information = EXCLUDED.other_information, summary = EXCLUDED.summary, description = EXCLUDED.description`,
+      [row.id, p.language, it.title, it.text || null, it.purpose || null, it.guidance || null, it.other || null, it.summary || null, it.description || null]);
     await db.query('DELETE FROM requirement_attribute WHERE requirement_id = $1', [row.id]);
     for (const [dim, values] of Object.entries(it.attributes)) {
       for (const v of values) await db.query(`INSERT INTO requirement_attribute (requirement_id, tenant_id, dimension, value) VALUES ($1,current_tenant(),$2,$3) ON CONFLICT DO NOTHING`, [row.id, dim, v]);

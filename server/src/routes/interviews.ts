@@ -292,7 +292,7 @@ export async function interviewRoutes(app: FastifyInstance) {
       const iv = (await db.query(`SELECT * FROM interview WHERE id = $1`, [id])).rows[0];
       const item = (await db.query(`SELECT * FROM checklist_item WHERE id = $1 AND checklist_id = $2`, [itemId, iv?.checklist_id])).rows[0];
       if (!iv || !item) return reply.code(404).send({ error: 'Nicht gefunden' });
-      const requirement = item.requirement_id ? (await db.query(`SELECT q.id, q.code, t.title, t.text, t.purpose, t.guidance, t.other_information,
+      const requirement = item.requirement_id ? (await db.query(`SELECT q.id, q.code, t.title, t.text, t.summary, t.description, t.purpose, t.guidance, t.other_information,
           coalesce((SELECT json_object_agg(x.dimension, x.vals) FROM (SELECT dimension, json_agg(value ORDER BY value) AS vals FROM requirement_attribute WHERE requirement_id = q.id GROUP BY dimension) x), '{}') AS attributes
         FROM requirement q ${TEXT('q')} WHERE q.id = $1`, [item.requirement_id])).rows[0] : null;
       const answer = (await db.query(`SELECT * FROM interview_answer WHERE interview_id = $1 AND checklist_item_id = $2`, [id, itemId])).rows[0] ?? null;

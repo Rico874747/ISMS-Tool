@@ -19,6 +19,7 @@ import { reportLayoutRoutes } from './routes/report-layouts.js';
 import { biaRoutes } from './routes/bia.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
+import { catalogMappingRoutes } from './routes/catalog-mapping.js';
 import { controlCatalogRoutes } from './routes/controls-catalog.js';
 import { interviewRoutes } from './routes/interviews.js';
 import { hazardMatrixRoutes } from './routes/hazard-matrix.js';
@@ -64,6 +65,7 @@ async function main() {
   await app.register(bcmRoutes);
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
+  await app.register(catalogMappingRoutes);
   await app.register(controlCatalogRoutes);
   await app.register(interviewRoutes);
   await app.register(hazardMatrixRoutes);

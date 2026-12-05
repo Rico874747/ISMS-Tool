@@ -79,7 +79,7 @@ export async function catalogRoutes(app: FastifyInstance) {
       const { leId, doc } = await soaDocument(db, id, le, false);
       const rows = (await db.query(`
         SELECT q.id, q.code, q.level, (q.level = 'control') AS is_control, q.parent_id, q.sort_order, q.is_key_control, q.priority, q.mandatory,
-               t.title, t.text, t.purpose, t.guidance, t.other_information,
+               t.title, t.text, t.summary, t.description, t.purpose, t.guidance, t.other_information,
                coalesce((SELECT json_object_agg(x.dimension, x.vals) FROM (SELECT dimension, json_agg(value ORDER BY value) AS vals FROM requirement_attribute WHERE requirement_id = q.id GROUP BY dimension) x), '{}') AS attributes,
                coalesce((SELECT json_agg(json_build_object('code', d.org_role_code, 'name', r.name, 'raci', d.raci_type) ORDER BY d.org_role_code)
                   FROM requirement_role_default d LEFT JOIN org_role r ON r.code = d.org_role_code WHERE d.requirement_id = q.id), '[]') AS roles,
@@ -179,7 +179,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     return tx(req, async (db) => {
       const control = (await db.query('SELECT * FROM control WHERE id = $1', [id])).rows[0];
       if (!control) return reply.code(404).send({ error: 'Nicht gefunden' });
-      const requirements = (await db.query(`SELECT cr.*, q.code, t.title, t.text, t.purpose, t.guidance, f.name || ' ' || v.version AS framework_name
+      const requirements = (await db.query(`SELECT cr.*, q.code, t.title, t.text, t.summary, t.description, t.purpose, t.guidance, f.name || ' ' || v.version AS framework_name
         FROM control_requirement cr JOIN requirement q ON q.id = cr.requirement_id ${TEXT_JOIN}
         JOIN framework_version v ON v.id = q.framework_version_id JOIN framework f ON f.id = v.framework_id
         WHERE cr.control_id = $1 ORDER BY f.name, q.sort_order`, [id])).rows;
