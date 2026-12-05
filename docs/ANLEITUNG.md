@@ -82,7 +82,7 @@ Ab dem zweiten Mal genügt meist ein Doppelklick auf `start-mac.command` (beim e
 
 ### Beratungsmandate (Kunden als Beraterin oder Berater betreuen)
 
-Für jeden Beratungskunden legen Sie einen eigenen Mandanten an, statt im Konzernmandanten zu arbeiten. Ein Konto (E-Mail und Passwort) gilt für alle Mandanten, in denen Sie Mitglied sind.
+Für jeden Beratungskunden legen Sie einen eigenen Mandanten an, statt im Konzernmandanten zu arbeiten. Ein Konto (E-Mail und Passwort) gilt für alle Mandanten, in denen Sie Mitglied sind. Nach der Anmeldung wählen Sie den Mandanten (vorgeschlagen ist der zuletzt genutzte); gewechselt wird jederzeit oben links in der Kopfzeile.
 
 1. **Benutzer und Mandanten** › **Neuer Mandant** › **Grundtyp**: zuerst die Struktur, dann das Verhältnis.
    - **Konzerngruppe**: Holding mit Tochtergesellschaften, mit Gewichtung und konsolidierter Gruppensicht.

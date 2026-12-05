@@ -90,11 +90,13 @@ export async function authRoutes(app: FastifyInstance) {
       const ms = await memberships(db, i.id);
       // zuletzt genutzter Mandant, sonst der erste
       const m = ms.find((t) => t.id === i.last_tenant_id) ?? ms[0];
-      return m ? { identityId: i.id as string, userId: m.user_id as string, tenantId: m.id as string, role: m.role as string } : null;
+      return m ? { session: { identityId: i.id as string, userId: m.user_id as string, tenantId: m.id as string, role: m.role as string },
+        tenants: ms.map((t) => ({ id: t.id, name: t.name, type: t.type, structure: t.structure, role: t.role })) } : null;
     });
     if (!row) return reply.code(401).send({ error: 'E-Mail oder Passwort falsch' });
-    setSession(reply, row);
-    return { ok: true };
+    setSession(reply, row.session);
+    // Mandantenliste fuer die Auswahl im Login (vorgewaehlt: zuletzt genutzter Mandant)
+    return { ok: true, tenantId: row.session.tenantId, tenants: row.tenants };
   });
 
   app.post('/api/auth/logout', async (_req, reply) => {
