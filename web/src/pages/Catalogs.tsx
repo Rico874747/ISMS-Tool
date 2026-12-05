@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Checkbox, FileInput, Group, Modal, MultiSelect, Paper, Progress, Radio, Select, Stack, Switch, Table, Text, TextInput, Title, List, Tooltip } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Checkbox, FileInput, Group, Menu, Modal, MultiSelect, Paper, Progress, Radio, Select, Stack, Switch, Table, Text, TextInput, Title, List, Tooltip } from '@mantine/core';
 import { IconDownload, IconGridDots, IconUpload, IconWand } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { api, post, put, run, useApi } from '../api';
@@ -7,7 +7,7 @@ import { useApp } from '../ctx';
 import { invalidateRefs, useRef } from '../components/fields';
 import { StatusBadge } from '../components/Badges';
 import { PrintButton } from '../components/PrintButton';
-import { CatalogImportWizard } from '../components/CatalogImportWizard';
+import { CatalogImportWizard, download, OSCAL_FORMATS } from '../components/CatalogImportWizard';
 
 export function Catalogs() {
   const { canWrite, le, leQuery } = useApp();
@@ -29,13 +29,13 @@ export function Catalogs() {
     <Stack>
       <Group justify="space-between">
         <div><Title order={2}>Kataloge und Anwendbarkeitserklärung (SoA)</Title>
-          <Text size="sm" c="dimmed">Normen und Regelwerke sind Daten: Sie importieren Ihre lizenzierte Ausgabe (Excel-Vorlage, Ihre Massnahmen-Importvorlage oder JSON).</Text></div>
+          <Text size="sm" c="dimmed">Normen und Regelwerke sind Daten: Sie importieren Ihre lizenzierte Ausgabe im Standardformat OSCAL (JSON, XML, OSCAL-Tabelle) oder als Excel-Datei mit Importprofil.</Text></div>
         <Group>
-          <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href="/api/catalog/template.xlsx">Excel-Vorlage</Button>
+          <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href="/api/catalog/template.xlsx">OSCAL-Vorlage</Button>
           {canWrite && <Button leftSection={<IconUpload size={16} />} onClick={() => setImporting(true)}>Katalog importieren</Button>}
         </Group>
       </Group>
-      {!fws.data?.length && <Alert color="indigo">Noch kein Katalog importiert. Laden Sie die Excel-Vorlage herunter, ergänzen Sie Titel und Texte aus Ihrer ISO/IEC 27001/27002-Ausgabe und importieren Sie die Datei.</Alert>}
+      {!fws.data?.length && <Alert color="indigo">Noch kein Katalog importiert. Importieren Sie einen OSCAL-Katalog oder Ihre Excel-Vorlage. Für eigene Kataloge laden Sie die OSCAL-Vorlage herunter und ergänzen Titel und Texte.</Alert>}
       {!!fws.data?.length && (
         <Paper withBorder p="md">
           <Group justify="space-between" mb="sm">
@@ -48,6 +48,10 @@ export function Catalogs() {
               {canWrite && <Button variant="light" leftSection={<IconWand size={16} />} onClick={() => setAdopting(true)}>Als Controls übernehmen</Button>}
               <Button variant="default" leftSection={<IconGridDots size={16} />} onClick={() => nav(`/erfuellungsmatrix?fw=${fw}`)}>Erfüllungsmatrix</Button>
               <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href={`/api/frameworks/${fw}/soa.xlsx${leQuery}`}>SoA als Excel</Button>
+              <Menu>
+                <Menu.Target><Button variant="default" leftSection={<IconDownload size={16} />}>OSCAL exportieren</Button></Menu.Target>
+                <Menu.Dropdown>{OSCAL_FORMATS.map((f) => <Menu.Item key={f.value} onClick={() => download(`/api/frameworks/${fw}/oscal?format=${f.value}`)}>{f.label}</Menu.Item>)}</Menu.Dropdown>
+              </Menu>
               <PrintButton type="soa" params={() => ({ framework: fw, le })} />
             </Group>
           </Group>

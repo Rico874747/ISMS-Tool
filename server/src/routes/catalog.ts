@@ -1,8 +1,10 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import ExcelJS from 'exceljs';
 import { nextRef, type Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
-import { buildTemplate, existingCodes, parseAny, writeCatalog } from './catalog-import.js';
+import type { CatalogItem } from './catalog-import.js';
+import { oscalTemplate, parsedToOscal } from '../catalog/oscal.js';
+import { sendOscal } from './catalog-mapping.js';
 
 const CONTROL_TYPE: Record<string, string> = { preventive: 'preventive', detective: 'detective', corrective: 'corrective' };
 
@@ -29,21 +31,11 @@ async function soaDocument(db: Db, versionId: string, le: string | undefined, cr
   return { leId, scope, doc: doc ?? null };
 }
 
-async function readUpload(req: FastifyRequest) {
-  const fields: Record<string, string> = {};
-  let buf: Buffer | null = null;
-  let filename = '';
-  for await (const part of req.parts()) {
-    if (part.type === 'file') { buf = await part.toBuffer(); filename = part.filename; } else fields[part.fieldname] = String(part.value ?? '');
-  }
-  return { fields, buf, filename };
-}
-
 export async function catalogRoutes(app: FastifyInstance) {
   app.get('/api/catalog/template.xlsx', { preHandler: requireAuth }, async (_req, reply) => {
     reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    reply.header('Content-Disposition', 'attachment; filename="Katalog-Importvorlage-ISO27001.xlsx"');
-    return reply.send(await buildTemplate());
+    reply.header('Content-Disposition', 'attachment; filename="LUEG-OSCAL-Tabelle-Vorlage.xlsx"');
+    return reply.send(await oscalTemplate());
   });
 
   // Importierte Kataloge (je Version)
@@ -52,24 +44,35 @@ export async function catalogRoutes(app: FastifyInstance) {
            (SELECT count(*) FROM requirement q WHERE q.framework_version_id = v.id AND q.level = 'control')::int AS controls
       FROM framework_version v JOIN framework f ON f.id = v.framework_id ORDER BY f.name, v.version`)).rows));
 
-  // multipart: file, framework_version_id oder name/version/publisher, language, dry_run
-  app.post('/api/catalog/import', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
-    const { fields, buf, filename } = await readUpload(req);
-    if (!buf) return reply.code(400).send({ error: 'Keine Datei erhalten' });
-    let parsed;
-    try { parsed = await parseAny(buf, filename, fields.language || 'de'); } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
-    return tx(req, async (db) => {
-      const existing = await existingCodes(db, fields.framework_version_id || null);
-      const stats = { format: parsed.format, total: parsed.items.length, new: parsed.items.filter((r) => !existing.has(r.code)).length,
-        updated: parsed.items.filter((r) => existing.has(r.code)).length, controls: parsed.items.filter((r) => r.level === 'control').length,
-        roles: new Set(parsed.items.flatMap((r) => r.roles.map((x) => x.code))).size };
-      if (fields.dry_run === 'true') {
-        return { dryRun: true, stats, warnings: parsed.warnings, suggestedName: parsed.framework, suggestedVersion: parsed.version,
-          preview: parsed.items.filter((r) => r.level === 'control').slice(0, 15).map((r) => ({ code: r.code, title: r.title, text: r.text?.slice(0, 300), attributes: r.attributes, roles: r.roles })) };
-      }
-      const versionId = await writeCatalog(db, parsed, { versionId: fields.framework_version_id || null, name: fields.name, version: fields.version, publisher: fields.publisher });
-      return { dryRun: false, frameworkVersionId: versionId, stats, warnings: parsed.warnings };
+  // Katalog als OSCAL exportieren: ?format=json|xml|xlsx|csv
+  app.get('/api/frameworks/:id/oscal', { preHandler: requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const format = String((req.query as { format?: string }).format ?? 'json');
+    const data = await tx(req, async (db) => {
+      const fw = (await db.query(`SELECT f.name, v.version FROM framework_version v JOIN framework f ON f.id = v.framework_id WHERE v.id = $1`, [id])).rows[0];
+      if (!fw) return null;
+      const rows = (await db.query(`
+        SELECT q.code, q.level, p.code AS parent, q.is_key_control, q.priority, q.mandatory, q.weight, q.custom_fields,
+               t.language, t.title, t.text, t.summary, t.description, t.purpose, t.guidance, t.other_information,
+               coalesce((SELECT json_object_agg(x.dimension, x.vals) FROM (SELECT dimension, json_agg(value ORDER BY value) AS vals FROM requirement_attribute WHERE requirement_id = q.id GROUP BY dimension) x), '{}') AS attributes,
+               coalesce((SELECT json_agg(json_build_object('code', d.org_role_code, 'name', coalesce(r.name, d.org_role_code), 'raci', d.raci_type) ORDER BY d.org_role_code)
+                  FROM requirement_role_default d LEFT JOIN org_role r ON r.code = d.org_role_code WHERE d.requirement_id = q.id), '[]') AS roles
+          FROM requirement q LEFT JOIN requirement p ON p.id = q.parent_id ${TEXT_JOIN}
+         WHERE q.framework_version_id = $1 ORDER BY q.sort_order, q.code`, [id])).rows;
+      return { fw, rows };
     });
+    if (!data) return reply.code(404).send({ error: 'Katalog nicht gefunden' });
+    const items: CatalogItem[] = data.rows.map((r) => ({
+      code: r.code, parent: r.parent ?? '', level: r.level, title: r.title ?? r.code,
+      summary: r.summary ?? undefined, description: r.description ?? undefined, text: r.text ?? undefined, purpose: r.purpose ?? undefined,
+      guidance: r.guidance ?? undefined, other: r.other_information ?? undefined, attributes: r.attributes ?? {},
+      keyControl: r.level === 'control' ? !!r.is_key_control : undefined, priority: r.priority ?? undefined,
+      mandatory: r.level === 'control' ? !!r.mandatory : undefined, weight: r.weight != null && r.level === 'control' ? Number(r.weight) : undefined,
+      roles: r.roles ?? [], custom: r.custom_fields ?? {},
+    }));
+    const cat = parsedToOscal({ format: 'LUEG', language: data.rows[0]?.language ?? 'de', items, warnings: [] },
+      { title: data.fw.name, version: data.fw.version, remarks: 'Exportiert aus LUEG.' });
+    return sendOscal(reply, cat, `${data.fw.name} ${data.fw.version}`, format);
   });
 
   app.get('/api/frameworks/:id/soa', { preHandler: requireAuth }, async (req) => {

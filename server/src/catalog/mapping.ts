@@ -308,8 +308,8 @@ export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
       summary: val.summary || undefined, description: val.description || undefined, text: val.text || undefined,
       purpose: val.purpose || undefined, guidance: val.guidance || undefined, other: val.other || undefined,
       attributes, roles, custom,
-      keyControl: m.flags.keyControl ? yes(g(m.flags.keyControl)) : undefined, priority: m.flags.priority ? num(g(m.flags.priority)) : undefined,
-      mandatory: m.flags.mandatory ? yes(g(m.flags.mandatory)) : undefined, weight: m.flags.weight ? num(g(m.flags.weight)) : undefined,
+      keyControl: g(m.flags.keyControl) ? yes(g(m.flags.keyControl)) : undefined, priority: g(m.flags.priority) ? num(g(m.flags.priority)) : undefined,
+      mandatory: g(m.flags.mandatory) ? yes(g(m.flags.mandatory)) : undefined, weight: g(m.flags.weight) ? num(g(m.flags.weight)) : undefined,
     });
   }
 

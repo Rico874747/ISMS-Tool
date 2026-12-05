@@ -104,22 +104,26 @@ Am Schutzobjekt unter «Weitere Angaben» › **Kontinuität (BCM)**: MTPD (maxi
 - Ist schlechter als Soll = **BCM-Lücke** (rot am Schutzobjekt, in der Liste und auf der Übersicht). Hinweis, wenn die RTO eines Prozesses grösser als seine MTPD ist oder ein Ist-Wert fehlt.
 - Stammdaten › **BCM**: Stufen frei definieren (Zeitstufen in Stunden, MBCO in Prozent) und festlegen, welcher Wert für welche Gruppe als Soll oder Ist gilt.
 
-### ISO 27001 / 27002 importieren
+### Kataloge importieren (OSCAL)
 
-Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe mit dem Import-Assistenten in drei Schritten:
+Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalten. Sie importieren Ihre **lizenzierte** Ausgabe. Standardformat von LUEG ist **OSCAL** (NIST Open Security Controls Assessment Language), damit Kataloge mit anderen Tools ausgetauscht werden können.
 
-1. **Kataloge und SoA** › **Katalog importieren**: Ziel (neuer Katalog mit Name, Version, Herausgeber oder Aktualisieren eines bestehenden), Datei und Sprache wählen › **Weiter**.
-2. **Zuordnung**: LUEG schlägt anhand der Spaltenköpfe vor, welche Spalte in welches Feld kommt, und Sie legen fest, was importiert wird. Felder: Titel, Kurzfassung, Beschreibung, Massnahme, Zweck, Anleitung, Weitere Informationen. Je Feld wählen Sie die Spalte und den Teil der Zelle (ganze Zelle, nur erste Zeile, ohne erste Zeile oder ein Abschnitt wie «Zweck»). Leer gelassene Felder werden nicht importiert. Dazu kommen die Nummer (z.B. aus Kapitel, Unterkapitel und Massnahme; «4/1/0» wird «4.1»), Kapitel- und Unterkapiteltitel aus eigenen Blättern, die Spalte «Aktion» (Zeilen mit D werden übersprungen), Rollen-Spalten R1 bis Rn (D gilt als RACI «R»), Attribute, Key Control, Priorität, Muss, Gewicht und weitere Spalten als Zusatzfelder.
-3. **Vorschau und Import**: Die Tabelle zeigt Nummer, Ebene, Titel, Kurzfassung und Beschreibung. Optional verknüpfen Sie den Katalog mit einem anderen (Anhang A der ISO 27001, z.B. A.5.1, mit ISO 27002 5.1). Die Zuordnung speichern Sie als **Importprofil**. Beim nächsten Import derselben Vorlage wird es automatisch erkannt. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
+- **Direkt eingelesen** werden OSCAL-Kataloge (.json, .xml) und die **LUEG-OSCAL-Tabelle** (.xlsx oder .csv mit festen Spalten; leere Vorlage über den Knopf **OSCAL-Vorlage** oder im Ordner `vorlagen`, Erklärung der Spalten im Blatt «Legende»).
+- **Andere Excel-Dateien** (z.B. Kundenvorlagen oder Kataloge von Normgebern) wandelt der Import-Assistent mit einem **Importprofil** in OSCAL um. Die erzeugte OSCAL-Datei können Sie vor dem Import herunterladen und prüfen.
+- **Export**: Jeder Katalog lässt sich unter **OSCAL exportieren** als OSCAL JSON, OSCAL XML oder OSCAL-Tabelle (Excel, CSV) herunterladen.
 
-Beispiel ISO 27001 Kundenvorlage (Blätter «Kapitel», «Unterkapitel», «Einträge»): «Text D» wird zur Kurzfassung (erste Zeile = Titel), «Kurztext D» zur Beschreibung. Bei der ISO 27002 Kundenvorlage werden Massnahme, Zweck und Anleitung aus «Text D» getrennt.
+Ablauf:
 
-**Mitgelieferte Importprofile** werden automatisch erkannt: «Kundenvorlage Kapitel / Unterkapitel / Einträge» (z.B. ISO/IEC 27001:2022) und «IKT-Minimalstandard 2023 (BWL)». Beim IKT-Minimalstandard werden die Nummern «1-ID / 1-AM / 1» zu «ID.AM-1» (Einstellungen «Nummernteile mit Bindestrich» und «Zeichen vor der letzten Stelle»), die Titel kommen aus den Blättern «Kapitel» und «Unterkapitel», und Anforderungen ohne eigenen Titel erhalten den ersten Satz des Textes als Titel. Über «Anderes Importprofil anwenden» wählen Sie ein Profil auch von Hand.
+1. **Kataloge und SoA** › **Katalog importieren**: Ziel (neuer Katalog mit Name, Version, Herausgeber oder Aktualisieren eines bestehenden), Datei und Sprache wählen › **Weiter**. Bei OSCAL werden Name und Version aus der Datei übernommen, und es geht direkt zur Vorschau.
+2. **Zuordnung** (nur bei Excel): LUEG schlägt anhand der Spaltenköpfe vor, welche Spalte in welches Feld kommt, und Sie legen fest, was importiert wird. Felder: Titel, Kurzfassung, Beschreibung, Massnahme, Zweck, Anleitung, Weitere Informationen. Je Feld wählen Sie die Spalte und den Teil der Zelle (ganze Zelle, nur erste Zeile, ohne erste Zeile oder ein Abschnitt wie «Zweck»). Leer gelassene Felder werden nicht importiert. Dazu kommen die Nummer (z.B. aus Kapitel, Unterkapitel und Massnahme; «4/1/0» wird «4.1»), Kapitel- und Unterkapiteltitel aus eigenen Blättern, die Spalte «Aktion» (Zeilen mit D werden übersprungen), Rollen-Spalten R1 bis Rn (D gilt als RACI «R»), Attribute, Key Control, Priorität, Muss, Gewicht und weitere Spalten als Zusatzfelder.
+3. **Vorschau und Import**: Die Tabelle zeigt Nummer, Ebene, Titel und Texte. Bei Excel laden Sie mit **OSCAL herunterladen** die umgewandelte Datei zur Prüfung. Optional verknüpfen Sie den Katalog mit einem anderen (Anhang A der ISO 27001, z.B. A.5.1, mit ISO 27002 5.1; wird vorgeschlagen, wenn die Datei solche Verknüpfungen enthält). Die Zuordnung speichern Sie als **Importprofil**; beim nächsten Import derselben Vorlage wird es automatisch erkannt. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
 
-JSON-Dateien und die **Excel-Vorlage dieses Tools** (Knopf **Excel-Vorlage**, liegt auch im Ordner `vorlagen`) werden ohne Zuordnung direkt eingelesen (Probelauf, dann Import).
+**Mitgelieferte Importprofile** werden automatisch erkannt: «Kundenvorlage Kapitel / Unterkapitel / Einträge» (z.B. ISO/IEC 27001:2022: «Text D» wird Kurzfassung, erste Zeile Titel, «Kurztext D» Beschreibung) und «IKT-Minimalstandard 2023 (BWL)» (Nummern «1-ID / 1-AM / 1» werden «ID.AM-1», Titel aus den Blättern «Kapitel» und «Unterkapitel», Anforderungen ohne eigenen Titel erhalten den ersten Satz als Titel). Über «Anderes Importprofil anwenden» wählen Sie ein Profil auch von Hand.
 
-3. **Als Controls übernehmen**: alle Anforderungen oder eine Auswahl (Kapitel, Attribut, verantwortliche Rolle) werden 1:1 zu Controls mit Massnahmentext und verantwortlichen Rollen. Auf Wunsch entstehen Standardregeln: Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen.
-4. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Kurzfassung, Beschreibung, Normtext, Attribute und Rollen.
+Weitere Schritte nach dem Import:
+
+1. **Als Controls übernehmen**: alle Anforderungen oder eine Auswahl (Kapitel, Attribut, verantwortliche Rolle) werden 1:1 zu Controls mit Massnahmentext und verantwortlichen Rollen. Auf Wunsch entstehen Standardregeln: Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen.
+2. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Kurzfassung, Beschreibung, Normtext, Attribute und Rollen.
 
 ### Controls den Schutzobjekten zuordnen
 
