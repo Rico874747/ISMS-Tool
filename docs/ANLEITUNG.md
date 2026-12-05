@@ -114,6 +114,8 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 
 Beispiel ISO 27001 Kundenvorlage (Blätter «Kapitel», «Unterkapitel», «Einträge»): «Text D» wird zur Kurzfassung (erste Zeile = Titel), «Kurztext D» zur Beschreibung. Bei der ISO 27002 Kundenvorlage werden Massnahme, Zweck und Anleitung aus «Text D» getrennt.
 
+**Mitgelieferte Importprofile** werden automatisch erkannt: «Kundenvorlage Kapitel / Unterkapitel / Einträge» (z.B. ISO/IEC 27001:2022) und «IKT-Minimalstandard 2023 (BWL)». Beim IKT-Minimalstandard werden die Nummern «1-ID / 1-AM / 1» zu «ID.AM.1» (Einstellung «Nummernteile mit Bindestrich»), die Titel kommen aus den Blättern «Kapitel» und «Unterkapitel», und Anforderungen ohne eigenen Titel erhalten den ersten Satz des Textes als Titel. Über «Anderes Importprofil anwenden» wählen Sie ein Profil auch von Hand.
+
 JSON-Dateien und die **Excel-Vorlage dieses Tools** (Knopf **Excel-Vorlage**, liegt auch im Ordner `vorlagen`) werden ohne Zuordnung direkt eingelesen (Probelauf, dann Import).
 
 3. **Als Controls übernehmen**: alle Anforderungen oder eine Auswahl (Kapitel, Attribut, verantwortliche Rolle) werden 1:1 zu Controls mit Massnahmentext und verantwortlichen Rollen. Auf Wunsch entstehen Standardregeln: Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen.

@@ -3,19 +3,20 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { existingCodes, writeCatalog } from './catalog-import.js';
-import { applyMapping, getFile, inspect, loadWorkbook, putFile, signatureOf, suggest, TEXT_FIELDS, type Mapping } from '../catalog/mapping.js';
+import { applyMapping, fingerprint, fingerprintScore, getFile, inspect, loadWorkbook, putFile, suggest, TEXT_FIELDS, type Mapping, type SheetInfo } from '../catalog/mapping.js';
+import { BUILTIN_PROFILES } from '../catalog/builtin-profiles.js';
 
 const fail = (reply: FastifyReply) => (e: Error & { statusCode?: number }) => reply.code(e.statusCode ?? 500).send({ error: e.message });
 
-/** Gespeichertes Profil, dessen Spaltenkoepfe am besten passen (mind. 80 %) */
-async function matchProfile(db: Db, sig: string[]) {
-  const set = new Set(sig);
-  let best: any = null, score = 0;
-  for (const p of (await db.query(`SELECT * FROM import_profile ORDER BY updated_at DESC`)).rows) {
-    const s: string[] = p.signature ?? [];
-    if (!s.length) continue;
-    const hit = s.filter((h) => set.has(h)).length / Math.max(s.length, sig.length);
-    if (hit > score) { score = hit; best = p; }
+/** Passendes Profil: zuerst die eigenen des Mandanten, dann die mitgelieferten (mind. 80 % der Spaltenkoepfe, Merkmale exakt) */
+async function matchProfile(db: Db, sheets: SheetInfo[], suggested: Mapping) {
+  let best: { id: string | null; name: string; mapping: Mapping; builtin: boolean } | null = null, score = 0;
+  const own = (await db.query(`SELECT id, name, signature, mapping FROM import_profile ORDER BY updated_at DESC`)).rows;
+  for (const p of [...own.map((r) => ({ ...r, builtin: false })), ...BUILTIN_PROFILES.map((p) => ({ id: null, ...p, builtin: true }))]) {
+    const m = p.mapping as Mapping;
+    if (!sheets.some((s) => s.name === m.sheet)) continue;
+    const sc = fingerprintScore(p.signature ?? [], fingerprint(sheets, { ...suggested, sheet: m.sheet }));
+    if (sc > score + 1e-9) { score = sc; best = { id: p.id, name: p.name, mapping: m, builtin: p.builtin }; }
   }
   return score >= 0.8 ? best : null;
 }
@@ -51,11 +52,10 @@ export async function catalogMappingRoutes(app: FastifyInstance) {
       if (!sheets.length) return reply.code(400).send({ error: 'Die Datei enthält keine Daten' });
       const token = putFile(buf, filename, req.session!.tenantId);
       const suggested = suggest(sheets, language);
-      const main = sheets.find((s) => s.name === suggested.sheet)!;
-      const profile = await tx(req, (db) => matchProfile(db, signatureOf(main)));
+      const profile = await tx(req, (db) => matchProfile(db, sheets, suggested));
       // Die LUEG-Importvorlage (Blatt «Katalog» mit «Übergeordneter Code» und Attributspalten) wird mit dem bisherigen Verfahren eingelesen
       const legacy = sheets.some((s) => s.name === 'Katalog' && s.columns.some((c) => /^übergeordneter code$/i.test(c.header.trim()))) ? 'LUEG-Importvorlage' : null;
-      return { token, filename, legacy, sheets, mapping: profile ? { ...profile.mapping, language } : suggested, profile: profile ? { id: profile.id, name: profile.name } : null,
+      return { token, filename, legacy, sheets, mapping: profile ? { ...profile.mapping, language } : suggested, profile: profile ? { id: profile.id, name: profile.name, builtin: profile.builtin } : null,
         fields: TEXT_FIELDS };
     } catch (e) { return fail(reply)(e as Error); }
   });
@@ -95,7 +95,7 @@ export async function catalogMappingRoutes(app: FastifyInstance) {
         const linked = b.link_to && b.link_to !== versionId ? await linkCatalogs(db, versionId, b.link_to) : 0;
         let profile = null;
         if (b.save_profile?.name?.trim()) {
-          const sig = signatureOf(inspect(wb).find((s) => s.name === b.mapping.sheet)!);
+          const sig = fingerprint(inspect(wb), b.mapping);
           profile = (await db.query(`INSERT INTO import_profile (tenant_id, name, signature, mapping, created_by, updated_by) VALUES (current_tenant(),$1,$2,$3,$4,$4)
             ON CONFLICT (tenant_id, name) DO UPDATE SET signature = EXCLUDED.signature, mapping = EXCLUDED.mapping, updated_by = EXCLUDED.updated_by RETURNING id, name`,
             [b.save_profile.name.trim(), sig, JSON.stringify(b.mapping), req.session!.userId])).rows[0];
@@ -105,8 +105,10 @@ export async function catalogMappingRoutes(app: FastifyInstance) {
     } catch (e) { return fail(reply)(e as Error); }
   });
 
-  app.get('/api/import-profiles', { preHandler: requireAuth }, async (req) => tx(req, async (db) =>
-    (await db.query(`SELECT id, name, description, mapping, updated_at FROM import_profile ORDER BY name`)).rows));
+  app.get('/api/import-profiles', { preHandler: requireAuth }, async (req) => tx(req, async (db) => [
+    ...(await db.query(`SELECT id, name, description, mapping, updated_at, false AS builtin FROM import_profile ORDER BY name`)).rows,
+    ...BUILTIN_PROFILES.map((p, i) => ({ id: `builtin:${i}`, name: p.name, description: p.description, mapping: p.mapping, builtin: true })),
+  ]));
 
   app.delete('/api/import-profiles/:id', { preHandler: [requireAuth, requireWrite] }, async (req) => tx(req, async (db) => {
     await db.query(`DELETE FROM import_profile WHERE id = $1`, [(req.params as { id: string }).id]);

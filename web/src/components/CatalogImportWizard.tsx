@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Badge, Button, Checkbox, FileInput, Group, List, Modal, MultiSelect, NumberInput, Paper, ScrollArea, Select, SimpleGrid, Stack, Stepper, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { api, run } from '../api';
+import { api, run, useApi } from '../api';
 
 type Src = { column: number; mode: 'whole' | 'first_line' | 'without_first_line' | 'section'; section?: string } | null;
 
@@ -176,6 +176,7 @@ function Clip({ t }: { t?: string }) {
 }
 
 function MappingStep({ info, mapping, setMapping, busy, onBack, onNext }: { info: any; mapping: any; setMapping: (m: any) => void; busy: boolean; onBack: () => void; onNext: () => void }) {
+  const profiles = useApi<any[]>('/api/import-profiles');
   const sheet = info.sheets.find((s: any) => s.name === mapping.sheet) ?? info.sheets[0];
   const colOptions = useMemo(() => sheet.columns.map((c: any) => ({ value: String(c.index), label: `${colLetter(c.index)} · ${c.header || `Spalte ${c.index}`}${c.sub ? ` (${c.sub.slice(0, 30)})` : ''}` })), [sheet]);
   const sample = (col?: number | null) => (col ? sheet.columns.find((c: any) => c.index === col)?.samples?.[0] ?? '' : '');
@@ -186,8 +187,12 @@ function MappingStep({ info, mapping, setMapping, busy, onBack, onNext }: { info
   );
   return (
     <Stack>
-      {info.profile ? <Alert color="teal" icon={<IconInfoCircle />}>Gespeichertes Importprofil «{info.profile.name}» erkannt und angewendet. Sie können die Zuordnung anpassen.</Alert>
-        : <Alert color="indigo" icon={<IconInfoCircle />}>Die Zuordnung wurde anhand der Spaltenköpfe vorgeschlagen. Prüfen Sie, welche Spalten in welche Felder übernommen werden. Leere Felder werden nicht importiert.</Alert>}
+      <Group align="flex-end" wrap="nowrap">
+        {info.profile ? <Alert style={{ flex: 1 }} color="teal" icon={<IconInfoCircle />}>{info.profile.builtin ? 'Mitgeliefertes' : 'Gespeichertes'} Importprofil «{info.profile.name}» erkannt und angewendet. Sie können die Zuordnung anpassen.</Alert>
+          : <Alert style={{ flex: 1 }} color="indigo" icon={<IconInfoCircle />}>Die Zuordnung wurde anhand der Spaltenköpfe vorgeschlagen. Prüfen Sie, welche Spalten in welche Felder übernommen werden. Leere Felder werden nicht importiert.</Alert>}
+        <Select w={340} label="Anderes Importprofil anwenden" placeholder="Profil wählen" data={(profiles.data ?? []).map((p: any) => ({ value: p.id, label: `${p.name}${p.builtin ? ' (mitgeliefert)' : ''}` }))}
+          value={null} onChange={(id) => { const p = profiles.data?.find((x: any) => x.id === id); if (p) setMapping({ ...p.mapping, language: mapping.language }); }} />
+      </Group>
       <Paper withBorder p="sm">
         <Text fw={600} size="sm" mb={6}>Tabelle und Nummerierung</Text>
         <SimpleGrid cols={4}>
@@ -200,7 +205,11 @@ function MappingStep({ info, mapping, setMapping, busy, onBack, onNext }: { info
         <SimpleGrid cols={2} mt="xs">
           <MultiSelect label="Nummer aus Spalten (in dieser Reihenfolge)" description="z.B. Kapitel, Unterkapitel, Massnahme ergibt 6.1.2" data={colOptions}
             value={mapping.code.columns.map(String)} onChange={(v) => set({ code: { ...mapping.code, columns: v.map(Number) } })} />
-          <Switch mt="xl" label="Endende «0» weglassen (4/1/0 wird 4.1)" checked={mapping.code.dropTrailingZero} onChange={(e) => set({ code: { ...mapping.code, dropTrailingZero: e.currentTarget.checked } })} />
+          <Group align="flex-end" grow>
+            <Switch mb={8} label="Endende «0» weglassen (4/1/0 wird 4.1)" checked={mapping.code.dropTrailingZero} onChange={(e) => set({ code: { ...mapping.code, dropTrailingZero: e.currentTarget.checked } })} />
+            <Select label="Nummernteile mit Bindestrich (z.B. «1-ID»)" allowDeselect={false} value={mapping.code.dashPart ?? 'whole'} onChange={(v) => set({ code: { ...mapping.code, dashPart: v } })}
+              data={[{ value: 'whole', label: 'ganz übernehmen (1-ID)' }, { value: 'before', label: 'nur Teil vor dem Strich (1)' }, { value: 'after', label: 'nur Teil nach dem Strich (ID)' }]} />
+          </Group>
         </SimpleGrid>
       </Paper>
 

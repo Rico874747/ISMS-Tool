@@ -28,7 +28,7 @@ export interface Mapping {
   headerRow: number;
   dataStartRow: number;
   language: 'de' | 'en';
-  code: { columns: number[]; dropTrailingZero: boolean };
+  code: { columns: number[]; dropTrailingZero: boolean; dashPart?: 'whole' | 'before' | 'after' };  // «1-ID»: ganz, «1» oder «ID»
   actionColumn?: number | null;          // Zeilen mit «D» (loeschen) werden uebersprungen
   fields: Partial<Record<TextField, FieldSource | null>>;
   titleFromStructure: boolean;           // Titel aus dem Gliederungsblatt, wenn vorhanden
@@ -98,12 +98,38 @@ export function signatureOf(sheet: SheetInfo) {
   return sheet.columns.map((c) => norm(c.header)).filter((h) => h && !/^spalte \d+$/.test(h));
 }
 
+const DASH_CODE = /^\d+\s*-\s*[A-Za-z]{1,4}$/;
+const SECTIONED = /\n\s*(massnahme|maßnahme|zweck|anleitung|control|purpose|guidance)\s*\n/i;
+
+/** Fingerabdruck einer Datei fuer die Wiedererkennung von Profilen: Spaltenkoepfe plus Merkmale
+ *  (Blattname, Art der Nummern, gegliederte Textzelle). Merkmale muessen exakt passen, Spaltenkoepfe zu 80 %. */
+export function fingerprint(sheets: SheetInfo[], m: Mapping): string[] {
+  const main = sheets.find((s) => s.name === m.sheet);
+  if (!main) return [];
+  const col = (i?: number | null) => main.columns.find((c) => c.index === i);
+  const codeSamples = m.code.columns.flatMap((c) => col(c)?.samples ?? []);
+  const textCol = m.fields.text?.column ?? m.fields.summary?.column ?? m.fields.title?.column;
+  return [...signatureOf(main), `#sheet:${norm(main.name)}`,
+    `#codes:${codeSamples.some((v) => DASH_CODE.test(v)) ? 'dash' : 'plain'}`,
+    `#text:${(col(textCol)?.samples ?? []).some((v) => SECTIONED.test(v)) ? 'sectioned' : 'plain'}`];
+}
+
+/** Passt ein gespeicherter Fingerabdruck? Liefert Trefferquote 0..1 */
+export function fingerprintScore(saved: string[], current: string[]) {
+  const cur = new Set(current);
+  const marks = saved.filter((x) => x.startsWith('#'));
+  if (marks.some((x) => !cur.has(x))) return 0;
+  const a = saved.filter((x) => !x.startsWith('#')), b = current.filter((x) => !x.startsWith('#'));
+  if (!a.length) return 0;
+  return a.filter((h) => cur.has(h)).length / Math.max(a.length, b.length);
+}
+
 /* ------------------------------------------------------------------ Zuordnung vorschlagen */
 
 export function suggest(sheets: SheetInfo[], language: 'de' | 'en' = 'de'): Mapping {
   const L = language === 'en' ? 'e' : 'd';
   // Hauptblatt: «Einträge» oder das Blatt mit den meisten Zeilen
-  const main = sheets.find((s) => /eintr|katalog|controls|anforderung/i.test(s.name)) ?? [...sheets].sort((a, b) => b.rows - a.rows)[0];
+  const main = sheets.find((s) => /eintr|katalog|controls|anforderung|massnahmen/i.test(s.name)) ?? [...sheets].sort((a, b) => b.rows - a.rows)[0];
   const find = (re: RegExp, s: SheetInfo = main) => s.columns.find((c) => re.test(norm(c.header)))?.index ?? null;
   const codeCols = [find(/^kapitel ?nr\.?$|^kap_?nr$/), find(/^u'?kap(itel)? ?nr\.?$|^unt_?nr$/), find(/^msn ?nr\.?$|^massnahmen ?nr\.?$/)].filter((x): x is number => !!x);
   const single = find(/^(code|id|nr\.?|nummer|control-id)$/);
@@ -113,7 +139,7 @@ export function suggest(sheets: SheetInfo[], language: 'de' | 'en' = 'de'): Mapp
   const titleCol = find(/^(titel|title|name|bezeichnung)$/);
   // Ist die Textspalte in Abschnitte gegliedert (Massnahme / Zweck / Anleitung)?
   const textSamples = main.columns.find((c) => c.index === textCol)?.samples ?? [];
-  const sectioned = textSamples.some((t) => /\n\s*(massnahme|maßnahme|zweck|anleitung|control|purpose|guidance)\s*\n/i.test(t));
+  const sectioned = textSamples.some((t) => SECTIONED.test(t));
   const fields: Mapping['fields'] = {};
   if (titleCol) fields.title = { column: titleCol, mode: 'whole' };
   else if (textCol) fields.title = sectioned ? { column: textCol, mode: 'section', section: 'title' } : { column: textCol, mode: 'first_line' };
@@ -140,7 +166,8 @@ export function suggest(sheets: SheetInfo[], language: 'de' | 'en' = 'de'): Mapp
   }).filter((s) => s.codeColumns.length && s.titleColumn).sort((a, b) => a.codeColumns.length - b.codeColumns.length);
   return {
     sheet: main.name, headerRow: main.headerRow, dataStartRow: main.dataStartRow, language,
-    code: { columns: codeCols.length ? codeCols : single ? [single] : [], dropTrailingZero: codeCols.length > 1 },
+    code: { columns: codeCols.length ? codeCols : single ? [single] : [], dropTrailingZero: codeCols.length > 1,
+      dashPart: codeCols.some((c) => main.columns.find((x) => x.index === c)?.samples.some((v) => DASH_CODE.test(v))) ? 'after' : 'whole' },
     actionColumn: find(/^aktion$/),
     fields,
     titleFromStructure: structure.length > 0,
@@ -169,10 +196,36 @@ function readField(raw: string, src: FieldSource): string {
 
 /** Ueberschriften am Textanfang entfernen, die nur Titel wiederholen */
 function stripTitles(text: string, titles: string[]) {
-  const t = new Set(titles.filter(Boolean).map(norm));
+  const t = titles.filter(Boolean).map(norm);
+  const same = (line: string) => { const l = norm(line); return !!l && t.some((x) => x === l || (Math.abs(x.length - l.length) <= 2 && x.length > 12 && editDistance(x, l) <= 2)); };
   const lines = text.split('\n');
-  while (lines.length > 1 && t.has(norm(lines[0]))) lines.shift();
+  while (lines.length > 1 && same(lines[0])) lines.shift();
   return lines.join('\n').trim();
+}
+
+/** Levenshtein-Distanz (fuer kleine Tippfehler in wiederholten Ueberschriften, z.B. «Assest» statt «Asset») */
+function editDistance(a: string, b: string) {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Titel aus dem Text: erster Satz, hoechstens 120 Zeichen an einer Wortgrenze */
+function autoTitle(text: string) {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  // Satzende: . ! ? gefolgt von Grossbuchstabe oder Textende, nicht nach Abkuerzungen wie «z. B.», «inkl.», «bzw.»
+  let sentence = flat;
+  for (const m of flat.matchAll(/[.!?](?=\s+[A-ZÄÖÜ]|\s*$)/g)) {
+    const word = (flat.slice(0, m.index).split(/\s/).pop() ?? '').replace(/^[(\[«"']+/, '');
+    if (m[0] === '.' && (word.length <= 2 || /\.[A-Za-zÄÖÜäöü]{1,2}$/.test(word) || /^(inkl|bzw|usw|etc|evtl|ggf|vgl|resp|Nr|ca|max|min|bspw|insb)$/i.test(word))) continue;
+    sentence = flat.slice(0, m.index! + 1); break;
+  }
+  if (sentence.length <= 120) return sentence.replace(/[.]$/, '');
+  return `${sentence.slice(0, 120).replace(/\s+\S*$/, '')} …`;
 }
 
 export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
@@ -181,7 +234,11 @@ export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
   if (!m.code.columns.length) throw Object.assign(new Error('Bitte mindestens eine Spalte für die Nummer wählen'), { statusCode: 400 });
   const out: ParsedCatalog = { format: 'Excel mit Spaltenzuordnung', language: m.language, items: [], warnings: [] };
   const makeCode = (parts: string[]) => {
-    const p = parts.map((x) => x.trim()).filter(Boolean);
+    const dash = m.code.dashPart ?? 'whole';
+    const p = parts.map((x) => {
+      const t = x.trim(), i = t.indexOf('-');
+      return dash === 'whole' || i <= 0 ? t : dash === 'before' ? t.slice(0, i).trim() : t.slice(i + 1).trim();
+    }).filter(Boolean);
     if (m.code.dropTrailingZero) while (p.length > 1 && /^0+$/.test(p[p.length - 1])) p.pop();
     return p.join('.');
   };
@@ -230,7 +287,7 @@ export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
       const lead = [...parents, title, val.title ?? ''];
       for (const k of ['summary', 'description', 'text'] as const) if (val[k]) val[k] = stripTitles(val[k]!, lead);
     }
-    if (!title) title = (val.summary || val.description || val.text || '').split('\n')[0].slice(0, 200);
+    if (!title) title = autoTitle(val.summary || val.description || val.text || '');
     if (!title) { out.warnings.push(`Zeile ${r}: kein Titel, übersprungen`); continue; }
     const attributes: Record<string, string[]> = {};
     for (const line of g(m.attributesColumn).split('\n')) {
@@ -276,6 +333,22 @@ export function applyMapping(wb: ExcelJS.Workbook, m: Mapping): ParsedCatalog {
   const hasChildren = new Set(all.map((x) => x.code.split('.').slice(0, -1).join('.')).filter(Boolean));
   for (const it of rows) if (hasChildren.has(it.code)) it.level = it.code.includes('.') ? 'section' : 'chapter';
   for (const it of struct) if (!it.code.includes('.')) it.level = 'chapter';
+  // Reihenfolge wie in der Datei: Gliederungsblaetter zuerst, dann Eintraege; Kinder direkt unter ihrem Eintrag
+  const seen = new Map<string, number>();
+  for (const code of [...structureTitles.keys(), ...rows.map((x) => x.code)]) {
+    const parts = code.split('.');
+    for (let i = 1; i <= parts.length; i++) { const k = parts.slice(0, i).join('.'); if (!seen.has(k)) seen.set(k, seen.size); }
+  }
+  const key = (code: string) => code.split('.').map((_, i, a) => seen.get(a.slice(0, i + 1).join('.')) ?? 1e9);
+  all.sort((a, b) => {
+    const x = key(a.code), y = key(b.code);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if (x[i] === undefined) return -1;
+      if (y[i] === undefined) return 1;
+      if (x[i] !== y[i]) return x[i] - y[i];
+    }
+    return 0;
+  });
   out.items = all;
   return finish(out);
 }
