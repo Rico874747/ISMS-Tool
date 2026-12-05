@@ -28,7 +28,7 @@ CREATE TABLE bia (
   status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','in_review','approved','superseded')),
   current_step     text NOT NULL DEFAULT 'prozess',
   owner_person_id  uuid REFERENCES person(id),                  -- Prozesseigner
-  bcm_person_id    uuid REFERENCES person(id),                  -- BCM-Verantwortliche/r
+  bcm_person_id    uuid REFERENCES person(id),                  -- Begleitung und Pruefung (Berater bzw. BCM)
   -- 1 Prozess
   purpose          text,
   objectives       text,
@@ -53,7 +53,8 @@ CREATE TABLE bia (
   submitted_at     timestamptz,
   reviewed_by      uuid REFERENCES app_user(id),
   reviewed_at      timestamptz,
-  approved_by      uuid REFERENCES app_user(id),
+  approved_by      uuid REFERENCES app_user(id),                -- erfasst durch (Login)
+  approved_person_id uuid REFERENCES person(id),                -- genehmigt durch (Prozessverantwortliche/r)
   approved_at      timestamptz,
   next_review_at   date,
   created_at timestamptz NOT NULL DEFAULT now(), created_by uuid,

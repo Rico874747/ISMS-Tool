@@ -83,8 +83,8 @@ function NewBia({ opened, onClose, onCreated }: { opened: boolean; onClose: () =
       <Stack>
         <Select label="Geschäftsprozess" required searchable data={procs} value={v.asset_id ?? null} onChange={(x) => setV({ ...v, asset_id: x })}
           description="Prozesse stammen aus den Schutzobjekten (Gruppe Prozesse). Vorhandene BCM-Werte werden übernommen." />
-        <Select label="Prozesseigner" searchable clearable data={personOpts} value={v.owner_person_id ?? null} onChange={(x) => setV({ ...v, owner_person_id: x })} />
-        <Select label="BCM-Verantwortliche/r (Prüfung)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} onChange={(x) => setV({ ...v, bcm_person_id: x })} />
+        <Select label="Prozessverantwortliche/r (genehmigt)" searchable clearable data={personOpts} value={v.owner_person_id ?? null} onChange={(x) => setV({ ...v, owner_person_id: x })} />
+        <Select label="Begleitung und Prüfung (Berater bzw. BCM)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} onChange={(x) => setV({ ...v, bcm_person_id: x })} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Abbrechen</Button>
           <Button disabled={!v.asset_id} onClick={async () => { try { const r = await post('/api/bias', v); onClose(); onCreated(r.id); } catch (e) { notifyError(e); } }}>Anlegen</Button>
@@ -117,7 +117,7 @@ export function BiaDetail() {
     { value: 'schaden', label: 'Schaden über Zeit', icon: <IconChartHistogram size={22} />, done: data.done.schaden },
     { value: 'parameter', label: 'MTPD · RTO · RPO', icon: <IconClockHour4 size={22} />, done: data.done.parameter, count: data.gaps.length || null },
     { value: 'notfall', label: 'Notfallmassnahmen', icon: <IconFirstAidKit size={22} />, done: data.done.notfall, count: data.strategies.length + data.steps.length || null },
-    { value: 'freigabe', label: 'Prüfung, Freigabe', icon: <IconClipboardText size={22} />, done: data.done.freigabe },
+    { value: 'freigabe', label: 'Prüfung, Genehmigung', icon: <IconClipboardText size={22} />, done: data.done.freigabe },
   ];
   const props = { data, id: id!, ro, reload, personOpts, next };
   return (
@@ -129,7 +129,7 @@ export function BiaDetail() {
             <Group gap="xs"><Text size="sm" c="dimmed" ff="monospace">{b.ref_code}</Text><Badge variant="outline" size="sm">Version {b.version_no}</Badge><BiaStatus status={b.status} />
               {data.gaps.length > 0 && <Badge color="red" variant="filled" maw="none">{data.gaps.length} BCM-Lücken</Badge>}</Group>
             <Title order={2}>{b.title}</Title>
-            <Text size="sm" c="dimmed">Prozess {b.asset_ref} {b.asset_name} · {b.legal_entity_name}{b.owner_name ? ` · Prozesseigner ${b.owner_name}` : ''}</Text>
+            <Text size="sm" c="dimmed">Prozess {b.asset_ref} {b.asset_name} · {b.legal_entity_name}{b.owner_name ? ` · Prozessverantwortlich ${b.owner_name}` : ''}</Text>
           </div>
         </Group>
         <Group>
@@ -184,8 +184,8 @@ function StepProcess({ data, id, ro, reload, personOpts, next }: StepProps) {
         <Grid.Col span={{ base: 12, md: 6 }}>
           <Stack>
             <TextInput label="Bezeichnung der BIA" value={v.title ?? ''} readOnly={ro} onChange={(e) => set('title', e.currentTarget.value)} />
-            <Select label="Prozesseigner" searchable clearable data={personOpts} value={v.owner_person_id ?? null} readOnly={ro} onChange={(x) => set('owner_person_id', x)} />
-            <Select label="BCM-Verantwortliche/r (Prüfung)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} readOnly={ro} onChange={(x) => set('bcm_person_id', x)} />
+            <Select label="Prozessverantwortliche/r (genehmigt)" searchable clearable data={personOpts} value={v.owner_person_id ?? null} readOnly={ro} onChange={(x) => set('owner_person_id', x)} />
+            <Select label="Begleitung und Prüfung (Berater bzw. BCM)" searchable clearable data={personOpts} value={v.bcm_person_id ?? null} readOnly={ro} onChange={(x) => set('bcm_person_id', x)} />
             {ta('peak_times', 'Spitzenzeiten und kritische Termine', 'z.B. Monatsende, Jahresabschluss, Saison; in diesen Zeiten wirkt ein Ausfall stärker')}
           </Stack>
         </Grid.Col>
@@ -550,9 +550,10 @@ function StepModal({ value, onClose, id, reload, personOpts }: { value: any; onC
 }
 
 // 6 Pruefung und Freigabe
-function StepApproval({ data, id, ro, reload }: StepProps) {
+function StepApproval({ data, id, ro, reload, personOpts }: StepProps) {
   const { canWrite } = useApp();
   const b = data.bia;
+  const [approver, setApprover] = useState<string | null>(b.owner_person_id ?? null);
   const [note, setNote] = useState('');
   const [nextReview, setNextReview] = useState<string>(b.next_review_at?.slice(0, 10) ?? '');
   const checks = [
@@ -561,9 +562,10 @@ function StepApproval({ data, id, ro, reload }: StepProps) {
   ];
   return (
     <Paper withBorder p="md">
-      <Title order={4} mb="xs">Prüfung und Freigabe</Title>
-      <Text size="sm" c="dimmed" mb="md">Der Prozesseigner reicht die BIA ein, die BCM-Verantwortliche bzw. der BCM-Verantwortliche prüft sie und gibt sie frei oder weist sie mit Hinweisen zurück.
-        Die freigegebene Version ist eingefroren; die jährliche Überprüfung startet als neue Version.</Text>
+      <Title order={4} mb="xs">Prüfung und Genehmigung</Title>
+      <Text size="sm" c="dimmed" mb="md">Die BIA wird mit dem Prozessverantwortlichen erarbeitet, in Begleitung des Beraters oder selbständig. Zum Schluss wird sie zur Prüfung eingereicht;
+        der Berater prüft Methodik und Vollständigkeit, und die bzw. der Prozessverantwortliche genehmigt die Beurteilung. Die genehmigte Version ist eingefroren;
+        die jährliche Überprüfung startet als neue Version.</Text>
       <Grid>
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Stack gap={6}>
@@ -571,7 +573,7 @@ function StepApproval({ data, id, ro, reload }: StepProps) {
               <Group key={k} gap="xs">{data.done[k] ? <Badge color="teal" variant="filled" size="sm" circle><IconCheck size={10} /></Badge> : <Badge color="gray" variant="outline" size="sm" circle> </Badge>}
                 <Text size="sm" c={data.done[k] ? undefined : 'dimmed'}>{l}</Text></Group>
             ))}
-            {data.gaps.length > 0 && <Alert color="red" mt="xs" icon={<IconAlertTriangle />}>{data.gaps.length} BCM-Lücken bei abhängigen Schutzobjekten. Eine Freigabe ist möglich; die Lücken bleiben in der Übersicht sichtbar.</Alert>}
+            {data.gaps.length > 0 && <Alert color="red" mt="xs" icon={<IconAlertTriangle />}>{data.gaps.length} BCM-Lücken bei abhängigen Schutzobjekten. Eine Genehmigung ist möglich; die Lücken bleiben in der Übersicht sichtbar.</Alert>}
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 7 }}>
@@ -579,7 +581,8 @@ function StepApproval({ data, id, ro, reload }: StepProps) {
             <Group gap="xl">
               <div><Text size="xs" c="dimmed">Status</Text><BiaStatus status={b.status} /></div>
               {b.submitted_at && <div><Text size="xs" c="dimmed">eingereicht</Text><Text size="sm">{formatDate(b.submitted_at)}</Text></div>}
-              {b.approved_at && <div><Text size="xs" c="dimmed">freigegeben</Text><Text size="sm">{formatDate(b.approved_at)} durch {b.approved_by_name}</Text></div>}
+              {b.approved_at && <div><Text size="xs" c="dimmed">genehmigt</Text><Text size="sm">{formatDate(b.approved_at)} durch {b.approved_person_name ?? b.owner_name}</Text>
+                <Text size="xs" c="dimmed">erfasst von {b.approved_by_name}</Text></div>}
               {b.next_review_at && <div><Text size="xs" c="dimmed">nächste Überprüfung</Text><Text size="sm">{formatDate(b.next_review_at)}</Text></div>}
             </Group>
             {b.review_note && <Alert color="gray" title="Hinweis der Prüfung">{b.review_note}</Alert>}
@@ -593,13 +596,15 @@ function StepApproval({ data, id, ro, reload }: StepProps) {
             {canWrite && b.status === 'in_review' && (
               <>
                 <Textarea label="Hinweis der Prüfung" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} description="Pflicht beim Zurückweisen" />
+                <Select label="Genehmigt durch (Prozessverantwortliche/r)" searchable data={personOpts} value={approver} onChange={setApprover} allowDeselect={false} w={360} />
                 <Group>
-                  <Button color="teal" leftSection={<IconCheck size={16} />} onClick={() => run(() => post(`/api/bias/${id}/review`, { decision: 'approve', note }), reload, 'BIA freigegeben')}>Freigeben</Button>
+                  <Button color="teal" leftSection={<IconCheck size={16} />} disabled={!approver}
+                    onClick={() => run(() => post(`/api/bias/${id}/review`, { decision: 'approve', note, approved_person_id: approver }), reload, 'BIA genehmigt')}>Genehmigung erfassen</Button>
                   <Button variant="light" color="orange" leftSection={<IconArrowBackUp size={16} />} onClick={() => run(() => post(`/api/bias/${id}/review`, { decision: 'return', note }), reload, 'Zur Überarbeitung zurückgewiesen')}>Zurückweisen</Button>
                 </Group>
               </>
             )}
-            {ro && <Text size="sm" c="dimmed">Der BIA-Bericht mit Unterschriftsfeldern für Prozesseigner und BCM-Verantwortliche/n lässt sich oben mit «Drucken / PDF» erstellen.</Text>}
+            {ro && <Text size="sm" c="dimmed">Der BIA-Bericht mit Unterschriftsfeldern für Berater und Prozessverantwortliche/n lässt sich oben mit «Drucken / PDF» erstellen.</Text>}
           </Stack>
         </Grid.Col>
       </Grid>

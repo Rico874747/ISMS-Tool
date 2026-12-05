@@ -180,9 +180,9 @@ Menü **BIA** › **Neue BIA** › Geschäftsprozess (Schutzobjekt der Gruppe Pr
 3. **Schaden über Zeit**: Auswirkung je Kategorie nach 1 Stunde bis 1 Monat (Kategorien und Stufen aus dem Risikomodell). Ab der Stufe «nicht tragbar» ergibt sich der MTPD-Vorschlag.
 4. **MTPD · RTO · RPO**: Werte festlegen (Abweichung vom MTPD-Vorschlag begründen). Die Werte werden ins Schutzobjekt übernommen und an die abhängigen Systeme vererbt; Lücken erscheinen sofort.
 5. **Notfallmassnahmen**: Kontinuitätsstrategien (fehlende Vorbereitung als Massnahme mit Quelle «BIA») und Notfallablauf nach Phasen.
-6. **Prüfung, Freigabe**: einreichen, freigeben oder zurückweisen. Die freigegebene Version ist eingefroren; die jährliche Überprüfung startet mit **Neue Version**.
+6. **Prüfung, Genehmigung**: einreichen; der Berater prüft, die bzw. der Prozessverantwortliche genehmigt die Beurteilung (oder Rückweisung mit Hinweis). Die genehmigte Version ist eingefroren; die jährliche Überprüfung startet mit **Neue Version**.
 
-Die Schwelle «nicht tragbar» und das Prüfintervall stehen unter Stammdaten › BCM. Gedruckt werden der BIA-Bericht (mit Unterschriften) und die BIA-Übersicht aller Prozesse.
+Die Schwelle «nicht tragbar» und das Prüfintervall stehen unter Stammdaten › BCM. Gedruckt werden der BIA-Bericht (Unterschriften Berater und Prozessverantwortliche/r) und die BIA-Übersicht aller Prozesse.
 
 ### Drucken / PDF
 

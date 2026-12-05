@@ -17,7 +17,7 @@ const REPORT_TITLES: Record<string, string> = {
 };
 
 const BIA_L: Record<string, Record<string, string>> = {
-  status: { draft: 'Entwurf', in_review: 'in Prüfung', approved: 'freigegeben', superseded: 'ersetzt' },
+  status: { draft: 'Entwurf', in_review: 'in Prüfung', approved: 'genehmigt', superseded: 'ersetzt' },
   kind: { staff: 'Personal', application: 'Applikation', system: 'System / Plattform', infrastructure: 'Infrastruktur / Gebäude', information: 'Information', supplier: 'Extern', upstream: 'vorgelagerter Prozess', downstream: 'nachgelagerter Prozess', other: 'Weitere' },
   strategy: { workaround: 'manueller Workaround', alternate_site: 'Ausweichstandort / Homeoffice', alternate_supplier: 'Ersatzlieferant', redundancy: 'Redundanz', restore: 'Wiederherstellung (Backup)', outsourcing: 'Auslagerung', other: 'andere' },
   phase: { immediate: 'Sofortmassnahmen', emergency: 'Notbetrieb', recovery: 'Wiederanlauf', normalization: 'Rückkehr zum Normalbetrieb' },
@@ -86,13 +86,13 @@ async function biaReport(db: Db, p: Record<string, any>, scope: Scope) {
       [22, '*', 90, 70, 90]));
   }
   if (b.review_note) body.push({ text: 'Hinweis der Prüfung', style: 'h2', headlineLevel: 1 }, { text: b.review_note });
-  body.push(signatures([{ role: 'Prozesseigner', name: b.owner_name, note: 'Bestätigt Beschreibung, Bewertung und Notfallablauf.' },
-    { role: 'BCM-Verantwortliche/r', name: b.bcm_name, note: 'Geprüft und freigegeben.' }], '6  Prüfung und Freigabe'));
+  body.push(signatures([{ role: 'Begleitet und geprüft (Berater / BCM)', name: b.bcm_name, note: 'Methodik und Vollständigkeit geprüft.' },
+    { role: 'Genehmigt (Prozessverantwortliche/r)', name: b.approved_person_name ?? b.owner_name, note: 'Genehmigt die Beurteilung, die Wiederanlaufparameter und den Notfallablauf.' }], '6  Prüfung und Genehmigung'));
   return {
     subtitle: `${b.ref_code} Version ${b.version_no} · ${b.asset_name}`,
     facts: [['BIA', `${b.ref_code} ${b.title}, Version ${b.version_no}`], ['Geschäftsprozess', `${b.asset_ref} ${b.asset_name}`], ['Gesellschaft', txt(b.legal_entity_name)],
-      ['Prozesseigner', txt(b.owner_name)], ['BCM-Verantwortliche/r', txt(b.bcm_name)],
-      ['Status', `${bl('status', b.status)}${b.approved_at ? `, freigegeben am ${fmtDate(b.approved_at)} durch ${b.approved_by_name ?? ''}` : ''}`],
+      ['Prozessverantwortliche/r', txt(b.owner_name)], ['Begleitung / Prüfung', txt(b.bcm_name)],
+      ['Status', `${bl('status', b.status)}${b.approved_at ? `, genehmigt am ${fmtDate(b.approved_at)} durch ${b.approved_person_name ?? b.owner_name ?? ''}` : ''}`],
       ['Nächste Überprüfung', fmtDate(b.next_review_at)]] as [string, string][],
     body, objectId: b.id as string,
   };

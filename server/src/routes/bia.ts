@@ -62,10 +62,10 @@ async function syncAssetBcm(db: Db, b: any) {
 export async function biaFull(db: Db, id: string) {
   const b = (await db.query(`SELECT b.*, a.ref_code AS asset_ref, a.name AS asset_name, le.name AS legal_entity_name,
       po.name AS owner_name, po.function AS owner_function, pb.name AS bcm_name, pb.function AS bcm_function,
-      ur.display_name AS reviewed_by_name, ua.display_name AS approved_by_name
+      ur.display_name AS reviewed_by_name, ua.display_name AS approved_by_name, pa.name AS approved_person_name
     FROM bia b JOIN asset a ON a.id = b.asset_id JOIN legal_entity le ON le.id = b.legal_entity_id
     LEFT JOIN person po ON po.id = b.owner_person_id LEFT JOIN person pb ON pb.id = b.bcm_person_id
-    LEFT JOIN app_user ur ON ur.id = b.reviewed_by LEFT JOIN app_user ua ON ua.id = b.approved_by
+    LEFT JOIN app_user ur ON ur.id = b.reviewed_by LEFT JOIN app_user ua ON ua.id = b.approved_by LEFT JOIN person pa ON pa.id = b.approved_person_id
     WHERE b.id = $1 AND b.archived_at IS NULL`, [id])).rows[0];
   if (!b) return null;
   const im = await impactModel(db, b.risk_model_id);
@@ -291,7 +291,7 @@ export async function biaRoutes(app: FastifyInstance) {
 
   app.post('/api/bias/:id/review', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const b = req.body as { decision: 'approve' | 'return'; note?: string };
+    const b = req.body as { decision: 'approve' | 'return'; note?: string; approved_person_id?: string | null };
     return tx(req, async (db) => {
       const bia = await loadBia(db, id);
       if (!bia) return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -300,11 +300,15 @@ export async function biaRoutes(app: FastifyInstance) {
         if (!b.note?.trim()) return reply.code(400).send({ error: 'Bitte angeben, was überarbeitet werden soll' });
         return (await db.query(`UPDATE bia SET status = 'draft', review_note = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1 RETURNING *`, [id, b.note.trim(), req.session!.userId])).rows[0];
       }
+      // Genehmigung durch die Prozessverantwortliche bzw. den Prozessverantwortlichen
+      const approver = b.approved_person_id || bia.owner_person_id;
+      if (!approver) return reply.code(400).send({ error: 'Bitte angeben, welche prozessverantwortliche Person die Beurteilung genehmigt' });
       const s = await bcmSettings(db);
       await db.query(`UPDATE bia SET status = 'superseded' WHERE ref_code = $1 AND id <> $2 AND status = 'approved'`, [bia.ref_code, id]);
-      const row = (await db.query(`UPDATE bia SET status = 'approved', review_note = coalesce($2, review_note), reviewed_by = $3, reviewed_at = now(), approved_by = $3, approved_at = now(),
+      const row = (await db.query(`UPDATE bia SET status = 'approved', review_note = coalesce($2, review_note), reviewed_by = coalesce(reviewed_by, $3), reviewed_at = coalesce(reviewed_at, now()),
+          approved_by = $3, approved_at = now(), approved_person_id = $5,
           next_review_at = coalesce(next_review_at, (current_date + make_interval(months => $4))::date) WHERE id = $1 RETURNING *`,
-        [id, b.note?.trim() || null, req.session!.userId, s.review_interval_months])).rows[0];
+        [id, b.note?.trim() || null, req.session!.userId, s.review_interval_months, approver])).rows[0];
       await syncAssetBcm(db, row);
       return row;
     });

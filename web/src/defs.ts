@@ -37,7 +37,7 @@ export const LABELS: Record<string, Record<string, string>> = {
   raci: { R: 'Responsible (Durchführung)', A: 'Accountable (Rechenschaft)', C: 'Consulted (Mitwirkung)', I: 'Informed (Information)' },
   tenant_structure: { group: 'Konzerngruppe', single: 'Einzelfirma' },
   engagement_status: { running: 'laufend', completed: 'abgeschlossen' },
-  bia_status: { draft: 'Entwurf', in_review: 'in Prüfung', approved: 'freigegeben', superseded: 'ersetzt' },
+  bia_status: { draft: 'Entwurf', in_review: 'in Prüfung', approved: 'genehmigt', superseded: 'ersetzt' },
   bia_resource_kind: { staff: 'Personal', application: 'Applikationen', system: 'Systeme / Plattformen', infrastructure: 'Infrastruktur / Gebäude', information: 'Informationen', supplier: 'Externe (Lieferanten, Spezialisten)', upstream: 'vorgelagerte Prozesse', downstream: 'nachgelagerte Prozesse', other: 'Weitere' },
   bia_strategy_kind: { workaround: 'manueller Workaround', alternate_site: 'Ausweichstandort / Homeoffice', alternate_supplier: 'Ersatzlieferant', redundancy: 'Redundanz', restore: 'Wiederherstellung (Backup)', outsourcing: 'Auslagerung', other: 'andere' },
   bia_phase: { immediate: 'Sofortmassnahmen', emergency: 'Notbetrieb', recovery: 'Wiederanlauf', normalization: 'Rückkehr zum Normalbetrieb' },
