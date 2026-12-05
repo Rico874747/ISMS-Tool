@@ -215,7 +215,7 @@ function editDistance(a: string, b: string) {
 }
 
 /** Titel aus dem Text: erster Satz, hoechstens 120 Zeichen an einer Wortgrenze */
-function autoTitle(text: string) {
+export function autoTitle(text: string) {
   const flat = text.replace(/\s+/g, ' ').trim();
   // Satzende: . ! ? gefolgt von Grossbuchstabe oder Textende, nicht nach Abkuerzungen wie «z. B.», «inkl.», «bzw.»
   let sentence = flat;

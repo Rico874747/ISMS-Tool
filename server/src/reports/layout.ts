@@ -33,10 +33,11 @@ export const SECTIONS: Record<string, [string, string][]> = {
   measures: [['kpis', 'Kennzahlen']],
   bia: [['kpis', 'Kennzahlen'], ['process', 'Geschäftsprozess'], ['resources', 'Ressourcen'], ['impacts', 'Schadensanalyse'], ['parameters', 'Wiederanlaufparameter'], ['strategy', 'Notfallstrategie'], ['procedure', 'Notfallablauf'], ['signatures', 'Prüfung und Genehmigung (Unterschriften)']],
   bia_overview: [['kpis', 'Kennzahlen']],
+  maturity: [['kpis', 'Kennzahlen'], ['method', 'Bewertungsmethode und Skala'], ['overview', 'Gesamtreife mit Netzdiagramm'], ['functions', 'Funktionen mit Netzdiagrammen'], ['activities', 'Bewertung je Aktivität'], ['measures', 'Massnahmen'], ['signatures', 'Bestätigung (Unterschriften)']],
 };
 
 export const REPORT_TYPES: Record<string, string> = {
-  risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'SoA', interview: 'Interview-Bericht', measures: 'Massnahmenliste', bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht',
+  risk_report: 'Risikobericht', risk_sheet: 'Risiko-Detailblatt', soa: 'SoA', interview: 'Interview-Bericht', measures: 'Massnahmenliste', bia: 'BIA-Bericht', bia_overview: 'BIA-Übersicht', maturity: 'Assessment-Bericht',
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

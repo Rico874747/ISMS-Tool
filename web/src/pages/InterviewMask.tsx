@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Accordion, ActionIcon, Badge, Button, CloseButton, Grid, Group, Modal, MultiSelect, Paper, Progress, SegmentedControl, Select, Slider, Stack, Switch, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { IconPlayerSkipBack, IconPlayerTrackPrev, IconPlayerTrackNext, IconPlayerSkipForward, IconPlus, IconUserPlus, IconDeviceFloppy, IconListCheck, IconTrash } from '@tabler/icons-react';
 import { get, post, put, run, useApi } from '../api';
@@ -10,7 +10,7 @@ import { PrintButton } from '../components/PrintButton';
 
 type MeasureForm = { id?: string | null; description: string; responsible_person_id: string | null; due_date: string | null; priority: string };
 type HazardForm = { hazard_id: string | null; free_text: string | null; origin: string; code?: string; name?: string };
-interface Form { finding_text: string; fulfillment_pct: number | null; measures: MeasureForm[]; risk_ids: string[]; hazards: HazardForm[] }
+interface Form { finding_text: string; fulfillment_pct: number | null; maturity: number | null; not_applicable: boolean; measures: MeasureForm[]; risk_ids: string[]; hazards: HazardForm[] }
 
 const PRIO_FROM_NUM: Record<string, string> = { '1': 'hoch', '2': 'mittel', '3': 'tief' };
 const emptyMeasure = (): MeasureForm => ({ description: '', responsible_person_id: null, due_date: null, priority: 'mittel' });
@@ -19,7 +19,9 @@ const isOpen = (it: any) => !it.answer_status || it.answer_status === 'open';
 /** Interview-Maske mit Kassetten-Navigation (Anfang, zurueck, vor, Ende) */
 export function InterviewMask() {
   const { id } = useParams();
+  const [search] = useSearchParams();
   const nav = useNavigate();
+  const tiers = useApi<any>(`/api/interviews/${id}/maturity`);
   const { canWrite } = useApp();
   const full = useApi<any>(`/api/interviews/${id}/full`);
   const persons = useApi<any[]>('/api/e/person');
@@ -33,7 +35,12 @@ export function InterviewMask() {
 
   const iv = full.data?.interview;
   const items: any[] = full.data?.items ?? [];
-  useEffect(() => { if (iv && !cur && items.length) setCur(items.some((i) => i.id === iv.current_item_id) ? iv.current_item_id : items[0].id); }, [iv, items, cur]);
+  useEffect(() => {
+    if (!iv || cur || !items.length) return;
+    const wanted = search.get('item');
+    setCur(wanted && items.some((i) => i.id === wanted) ? wanted : items.some((i) => i.id === iv.current_item_id) ? iv.current_item_id : items[0].id);
+  }, [iv, items, cur, search]);
+  const maturityScale = iv?.scale === 'maturity';
 
   // Punkt laden
   useEffect(() => {
@@ -45,6 +52,8 @@ export function InterviewMask() {
       setForm({
         finding_text: d.answer?.finding_text ?? '',
         fulfillment_pct: d.answer?.fulfillment_pct ?? null,
+        maturity: d.answer?.maturity ?? null,
+        not_applicable: !!d.answer?.not_applicable,
         measures: d.measures.length ? d.measures.map((m: any) => ({ id: m.id, description: m.description ?? '', responsible_person_id: m.responsible_person_id, due_date: m.due_date?.slice(0, 10) ?? null, priority: PRIO_FROM_NUM[String(m.priority)] ?? 'mittel' })) : [emptyMeasure()],
         risk_ids: d.riskIds,
         hazards: d.hazards.map((h: any) => ({ hazard_id: h.hazard_id, free_text: h.free_text, origin: h.origin, code: h.code, name: h.name })),
@@ -108,8 +117,9 @@ export function InterviewMask() {
         <Group>
           <Select size="xs" w={170} data={O.interview_status} value={iv.status} disabled={!canWrite} allowDeselect={false}
             onChange={(v) => v && run(() => put(`/api/e/interview/${id}`, { status: v }), full.reload)} />
-          <Button size="xs" variant="default" leftSection={<IconListCheck size={14} />} onClick={() => nav(`/checklisten/${iv.checklist_id}`)}>Checkliste bearbeiten</Button>
-          <PrintButton type="interview" size="xs" params={() => ({ id })} />
+          {maturityScale ? <Button size="xs" variant="default" onClick={async () => { if (!dirty || (await save())) nav(`/assessments/${id}`); }}>Zur Bewertungstabelle</Button>
+            : <Button size="xs" variant="default" leftSection={<IconListCheck size={14} />} onClick={() => nav(`/checklisten/${iv.checklist_id}`)}>Checkliste bearbeiten</Button>}
+          <PrintButton type={maturityScale ? 'maturity' : 'interview'} size="xs" params={() => ({ id })} />
         </Group>
       </Group>
 
@@ -158,6 +168,7 @@ export function InterviewMask() {
               {req?.description && req.description !== (req.text ?? req.summary) && <Accordion.Item value="beschreibung"><Accordion.Control><Text size="sm">Beschreibung</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req.description}</Text></Accordion.Panel></Accordion.Item>}
               {req?.purpose && <Accordion.Item value="zweck"><Accordion.Control><Text size="sm">Zweck</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req.purpose}</Text></Accordion.Panel></Accordion.Item>}
               {(req?.guidance || it.guidance) && <Accordion.Item value="anleitung"><Accordion.Control><Text size="sm">Anleitung</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req?.guidance ?? it.guidance}</Text></Accordion.Panel></Accordion.Item>}
+              {req?.other_information && <Accordion.Item value="weitere"><Accordion.Control><Text size="sm">Weitere Informationen</Text></Accordion.Control><Accordion.Panel><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{req.other_information}</Text></Accordion.Panel></Accordion.Item>}
               {detail.criteria.length > 0 && <Accordion.Item value="kriterien"><Accordion.Control><Text size="sm">Akzeptanzkriterien ({detail.criteria.length})</Text></Accordion.Control>
                 <Accordion.Panel>{detail.criteria.map((c: any, i: number) => <Text key={i} size="sm">• {c.text}{c.threshold ? ` (${c.threshold})` : ''}</Text>)}</Accordion.Panel></Accordion.Item>}
               {(detail.roles.length > 0 || Object.keys(req?.attributes ?? {}).length > 0) && <Accordion.Item value="rollen"><Accordion.Control><Text size="sm">Rollen und Attribute</Text></Accordion.Control>
@@ -171,13 +182,13 @@ export function InterviewMask() {
           {/* Mitte: Befund links, Massnahmen rechts */}
           <Grid>
             <Grid.Col span={{ base: 12, md: 6 }}>
-              <Textarea label="Befund" description="Ist-Zustand in Prosa, wie im Gespräch geschildert" autosize minRows={7} maxRows={20} readOnly={!canWrite}
+              <Textarea label={maturityScale ? 'Befund / Kommentar' : 'Befund'} description={maturityScale ? 'Begründung der Einstufung (bei n/a Pflicht)' : 'Ist-Zustand in Prosa, wie im Gespräch geschildert'} autosize minRows={7} maxRows={20} readOnly={!canWrite}
                 value={form.finding_text} onChange={(e) => upd({ finding_text: e.currentTarget.value })} />
             </Grid.Col>
             <Grid.Col span={{ base: 12, md: 6 }}>
-              <Textarea label="Massnahmen zur Verbesserung" description={pct != null && pct < 100 ? 'Erfüllungsgrad unter 100 %: bitte mindestens eine Massnahme erfassen' : 'Was ist zu tun, um das Control voll zu erfüllen?'}
+              <Textarea label="Massnahmen zur Verbesserung" description={maturityScale ? 'Was ist zu tun, um den Soll-Reifegrad zu erreichen?' : pct != null && pct < 100 ? 'Erfüllungsgrad unter 100 %: bitte mindestens eine Massnahme erfassen' : 'Was ist zu tun, um das Control voll zu erfüllen?'}
                 autosize minRows={7} maxRows={20} readOnly={!canWrite} value={form.measures[0]?.description ?? ''} onChange={(e) => updMeasure(0, { description: e.currentTarget.value })}
-                styles={pct != null && pct < 100 && !form.measures[0]?.description.trim() ? { input: { borderColor: 'var(--mantine-color-orange-6)', background: 'var(--mantine-color-orange-0)' } } : undefined} />
+                styles={!maturityScale && pct != null && pct < 100 && !form.measures[0]?.description.trim() ? { input: { borderColor: 'var(--mantine-color-orange-6)', background: 'var(--mantine-color-orange-0)' } } : undefined} />
             </Grid.Col>
           </Grid>
 
@@ -185,9 +196,18 @@ export function InterviewMask() {
           <Grid>
             <Grid.Col span={{ base: 12, md: 7 }}>
               <Paper withBorder p="md">
+                {maturityScale ? <>
+                  <Group gap="xs"><Text size="sm" fw={500}>Reifegrad</Text>{req?.priority && <Badge size="sm" variant="light" color={['', 'red', 'orange', 'gray'][req.priority]}>Priorität {['', 'Hoch', 'Mittel', 'Tief'][req.priority]}</Badge>}</Group>
+                  <SegmentedControl mt={6} fullWidth disabled={!canWrite} value={form.not_applicable ? 'na' : form.maturity == null ? '' : String(form.maturity)}
+                    onChange={(v) => upd(v === 'na' ? { not_applicable: true, maturity: null } : { not_applicable: false, maturity: v === '' ? null : Number(v) })}
+                    data={[{ value: '', label: 'offen' }, ...[0, 1, 2, 3, 4].map((v) => ({ value: String(v), label: `Tier ${v}` })), { value: 'na', label: 'n/a' }]} />
+                  <Text size="xs" c={form.not_applicable && !form.finding_text.trim() ? 'red' : 'dimmed'} mt={4} mb="md">
+                    {form.not_applicable ? 'Nicht applizierbar: Begründung im Befund notwendig' : form.maturity != null ? tiers.data?.tiers?.[form.maturity]?.text : 'Noch nicht bewertet'}</Text>
+                </> : <>
                 <Text size="sm" fw={500}>Erfüllungsgrad {pct != null ? `${pct} %` : '(nicht bewertet)'} <Text span size="xs" c="dimmed">für {iv.legal_entity_name}</Text></Text>
                 <Slider mt={6} mb="lg" min={0} max={100} step={10} disabled={!canWrite} value={pct ?? 0} onChange={(v) => upd({ fulfillment_pct: v })}
                   marks={[0, 20, 40, 60, 80, 100].map((v) => ({ value: v, label: `${v} %` }))} color={pct == null ? 'gray' : pct >= 100 ? 'green' : pct >= 50 ? 'yellow' : 'red'} />
+                </>}
                 <MeasureFields m={form.measures[0]} personOpts={personOpts} canWrite={canWrite} onChange={(p) => updMeasure(0, p)} onNewPerson={() => setNewPerson(0)} />
                 {form.measures.slice(1).map((m, j) => (
                   <Paper key={m.id ?? `n${j}`} withBorder p="sm" mt="sm" bg="gray.0">

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import ExcelJS from 'exceljs';
+import { Readable } from 'node:stream';
 import type { Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { evaluate, NA_TEXT, TIERS, DEFAULT_TARGET, type MaturityItem } from '../maturity/evaluate.js';
@@ -39,28 +40,55 @@ const cellText = (v: ExcelJS.CellValue): string => {
   return String(v);
 };
 
-/** Ausgefuelltes Assessment-Tool (Excel des BACS) lesen: Blatt «Assessment», Spalte C Aktivitaet, D Bewertung, E Kommentar */
+/**
+ * Ausgefuelltes Assessment-Tool (Excel des BACS) lesen: Blatt «Assessment», Spalte C Aktivitaet, D Bewertung, E Kommentar.
+ * Streaming-Leser, weil die Vorlage Zeichnungen enthaelt, an denen der normale Leser scheitert.
+ */
 export async function readAssessmentTool(buf: Buffer) {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf as any);
-  const ws = wb.worksheets.find((w) => w.name.trim().toLowerCase() === 'assessment');
-  if (!ws) throw Object.assign(new Error('Blatt «Assessment» nicht gefunden. Erwartet wird das Assessment-Tool IKT-Minimalstandard (Excel).'), { statusCode: 400 });
   const rows: { code: string; rating: number | 'na' | null; comment: string }[] = [];
-  ws.eachRow((row) => {
-    const c = cellText(row.getCell(3).value).trim();
-    const m = c.match(/^([A-Z]{2}\.[A-Z]{2}-\d+)\s*:/);
-    if (!m) return;
-    const d = cellText(row.getCell(4).value).trim().toLowerCase();
-    const rating = d === 'n/a' ? 'na' : /^[0-4]$/.test(d) ? Number(d) : null;
-    rows.push({ code: m[1], rating, comment: cellText(row.getCell(5).value).trim() });
-  });
+  try {
+    const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(buf), { sharedStrings: 'cache', hyperlinks: 'ignore', styles: 'ignore', worksheets: 'emit' } as any);
+    for await (const ws of reader) {
+      for await (const row of ws as any) {
+        const m = cellText(row.getCell(3).value).trim().match(/^([A-Z]{2}\.[A-Z]{2}-\d+)\s*(?::|\n|$)/);
+        if (!m) continue;
+        const d = cellText(row.getCell(4).value).trim().toLowerCase();
+        const rating = d === 'n/a' ? 'na' : /^[0-4]$/.test(d) ? Number(d) : null;
+        rows.push({ code: m[1], rating, comment: cellText(row.getCell(5).value).trim() });
+      }
+    }
+  } catch {
+    throw Object.assign(new Error('Die Datei ist keine lesbare Excel-Datei (xlsx).'), { statusCode: 400 });
+  }
+  if (!rows.length) throw Object.assign(new Error('Keine Aktivitäten gefunden. Erwartet wird das Assessment-Tool IKT-Minimalstandard (Excel) mit dem Blatt «Assessment».'), { statusCode: 400 });
   return rows;
+}
+
+/** Antwort speichern, bestehende Massnahmen und Risiken bleiben erhalten */
+async function keepAndSave(req: FastifyRequest, db: Db, saveAnswer: Save, id: string, itemId: string, b: Record<string, unknown>) {
+  const ans = (await db.query(`SELECT id FROM interview_answer WHERE interview_id = $1 AND checklist_item_id = $2`, [id, itemId])).rows[0];
+  const measures = ans ? (await db.query(`SELECT m.id, m.description, m.responsible_person_id, m.due_date, m.priority FROM interview_answer_measure am JOIN measure m ON m.id = am.measure_id
+    WHERE am.answer_id = $1 ORDER BY am.sort_order`, [ans.id])).rows : [];
+  const riskIds = ans ? (await db.query(`SELECT risk_id FROM interview_answer_risk WHERE answer_id = $1`, [ans.id])).rows.map((x) => x.risk_id) : [];
+  return saveAnswer(req, db, id, itemId, { ...b, measures: measures.map((m) => ({ ...m, due_date: m.due_date ? new Date(m.due_date).toISOString().slice(0, 10) : null })), risk_ids: riskIds });
 }
 
 export async function maturityRoutes(app: FastifyInstance, saveAnswer: Save) {
   app.get('/api/interviews/:id/maturity', { preHandler: requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
     return tx(req, async (db) => (await maturityResult(db, id)) ?? reply.code(404).send({ error: 'Nicht gefunden' }));
+  });
+
+  // Schnellerfassung in der Bewertungstabelle: nur Reifegrad, n/a und Kommentar (Massnahmen und Risiken bleiben)
+  app.put('/api/interviews/:id/maturity/:itemId', { preHandler: [requireAuth, requireWrite] }, async (req, reply) => {
+    const { id, itemId } = req.params as { id: string; itemId: string };
+    const b = req.body as { maturity?: number | null; not_applicable?: boolean; finding_text?: string | null };
+    if (b.maturity != null && (!Number.isInteger(b.maturity) || b.maturity < 0 || b.maturity > 4)) return reply.code(400).send({ error: 'Reifegrad 0 bis 4 oder n/a' });
+    if (b.not_applicable && !b.finding_text?.trim()) return reply.code(400).send({ error: 'n/a braucht eine Begründung im Kommentar' });
+    return tx(req, async (db) => {
+      await keepAndSave(req, db, saveAnswer, id, itemId, { maturity: b.not_applicable ? null : b.maturity ?? null, not_applicable: !!b.not_applicable, finding_text: b.finding_text ?? null });
+      return { ok: true };
+    });
   });
 
   // Soll-Werte: Vorgabe und Abweichungen je Kategorie
@@ -105,13 +133,7 @@ export async function maturityRoutes(app: FastifyInstance, saveAnswer: Save) {
         if (r.rating == null) { out.unrated++; continue; }
         if (r.rating === 'na' && !r.comment) { out.skipped_na_without_reason++; continue; }
         if (!overwrite && (it.maturity != null || it.not_applicable)) { out.skipped_existing++; continue; }
-        // bestehende Massnahmen und Risiken bleiben erhalten
-        const ans = (await db.query(`SELECT id FROM interview_answer WHERE interview_id = $1 AND checklist_item_id = $2`, [id, it.id])).rows[0];
-        const measures = ans ? (await db.query(`SELECT m.id, m.description, m.responsible_person_id, m.due_date, m.priority FROM interview_answer_measure am JOIN measure m ON m.id = am.measure_id
-          WHERE am.answer_id = $1 ORDER BY am.sort_order`, [ans.id])).rows : [];
-        const riskIds = ans ? (await db.query(`SELECT risk_id FROM interview_answer_risk WHERE answer_id = $1`, [ans.id])).rows.map((x) => x.risk_id) : [];
-        await saveAnswer(req, db, id, it.id, { finding_text: r.comment || it.finding_text || null, maturity: r.rating === 'na' ? null : r.rating, not_applicable: r.rating === 'na',
-          measures: measures.map((m) => ({ ...m, due_date: m.due_date ? new Date(m.due_date).toISOString().slice(0, 10) : null })), risk_ids: riskIds });
+        await keepAndSave(req, db, saveAnswer, id, it.id, { finding_text: r.comment || it.finding_text || null, maturity: r.rating === 'na' ? null : r.rating, not_applicable: r.rating === 'na' });
         out.imported++;
         if (r.rating === 'na') out.na++;
       }

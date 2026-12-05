@@ -82,7 +82,7 @@ export const maturityToPct = (m: number) => m * 25;
 /** Netzdiagramm (SVG) mit Ist, Ø und Soll, wie im Assessment-Tool */
 export function radarSvg(axes: { label: string; ist: number | null; avg: number | null; soll: number }[], size = 320, colors = { ist: '#1c7ed6', avg: '#868e96', soll: '#e8590c' }): string {
   const n = axes.length;
-  const pad = 70, r = (size - 2 * pad) / 2, cx = size / 2, cy = size / 2;
+  const pad = 84, r = (size - 2 * pad) / 2, cx = size / 2, cy = size / 2;
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const pt = (i: number, v: number) => {
     const a = -Math.PI / 2 + (2 * Math.PI * i) / n;

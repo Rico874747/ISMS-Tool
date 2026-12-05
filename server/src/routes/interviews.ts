@@ -245,14 +245,16 @@ export async function interviewRoutes(app: FastifyInstance) {
 
   // ---------------- Interviews ----------------
   app.get('/api/interviews', { preHandler: requireAuth }, async (req) => {
-    const { le } = req.query as { le?: string };
+    const { le, scale } = req.query as { le?: string; scale?: string };
     return tx(req, async (db) => (await db.query(`
       SELECT iv.*, le.name AS legal_entity_name, a.name AS asset_name, u.display_name AS interviewer_name,
              (SELECT count(*)::int FROM checklist_item i WHERE i.checklist_id = iv.checklist_id) AS items,
              (SELECT count(*)::int FROM interview_answer x WHERE x.interview_id = iv.id AND x.status <> 'open') AS answered,
-             (SELECT round(avg(x.fulfillment_pct))::int FROM interview_answer x WHERE x.interview_id = iv.id AND x.fulfillment_pct IS NOT NULL) AS avg_fulfillment
+             (SELECT round(avg(x.fulfillment_pct))::int FROM interview_answer x WHERE x.interview_id = iv.id AND x.fulfillment_pct IS NOT NULL) AS avg_fulfillment,
+             (SELECT round(avg(x.maturity), 2)::float FROM interview_answer x WHERE x.interview_id = iv.id AND x.maturity IS NOT NULL) AS avg_maturity
         FROM interview iv JOIN legal_entity le ON le.id = iv.legal_entity_id LEFT JOIN asset a ON a.id = iv.asset_id LEFT JOIN app_user u ON u.id = iv.interviewer_id
-       WHERE iv.archived_at IS NULL AND ($1::uuid IS NULL OR iv.legal_entity_id = $1) ORDER BY iv.interview_date DESC NULLS LAST, iv.ref_code DESC`, [le || null])).rows);
+       WHERE iv.archived_at IS NULL AND ($1::uuid IS NULL OR iv.legal_entity_id = $1) AND iv.scale = coalesce($2, 'fulfillment')
+       ORDER BY iv.interview_date DESC NULLS LAST, iv.ref_code DESC`, [le || null, scale === 'maturity' ? 'maturity' : null])).rows);
   });
 
   // Interview planen: Kopie der Vorlage als feste Liste

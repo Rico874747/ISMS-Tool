@@ -16,6 +16,7 @@ import { Admin } from './pages/Admin';
 import { AiSettings } from './pages/AiSettings';
 import { Matrix } from './pages/Matrix';
 import { Interviews } from './pages/Interviews';
+import { AssessmentDetail, Assessments } from './pages/Assessments';
 import { InterviewMask } from './pages/InterviewMask';
 import { ChecklistEditor } from './pages/ChecklistEditor';
 import { HazardMatrix } from './pages/Matrices';
@@ -39,6 +40,10 @@ export function App() {
         <Route path="/kataloge" element={<Catalogs />} />
         <Route path="/erfuellungsmatrix" element={<Matrix />} />
         <Route path="/umsetzung" element={<Navigate to="/erfuellungsmatrix" replace />} />
+        <Route path="/assessments" element={<Assessments />} />
+        <Route path="/assessments/:id" element={<AssessmentDetail />} />
+        <Route path="/assessments/:id/punkt" element={<InterviewMask />} />
+        <Route path="/assessments/:id/:tab" element={<AssessmentDetail />} />
         <Route path="/interviews" element={<Interviews />} />
         <Route path="/interviews/t/:tab" element={<Interviews />} />
         <Route path="/interviews/:id" element={<InterviewMask />} />
