@@ -65,8 +65,24 @@ export const entities: Record<string, EntityDef> = {
   control_implementation: { table: 'control_implementation', columns: ['control_id', 'asset_id', 'implementation_description', 'responsible_id', 'status', 'fulfillment_pct', 'last_assessed_at', 'next_assessment_at'], orderBy: 'id' },
   control_applicability_rule: { table: 'control_applicability_rule', columns: ['control_id', 'asset_group_id', 'asset_class_id', 'min_protection_level', 'mode', 'active', 'notes'], orderBy: 'created_at',
     afterWrite: (db, row) => applyRules(db, { ruleIds: [row.id] }) },
-  risk: { table: 'risk', columns: ['legal_entity_id', 'title', 'scenario_template_id', 'scenario_text', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'RSK' },
-  risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
+  risk_view: { table: 'risk_view', columns: ['name', 'kind', 'description', 'legal_entity_id', 'asset_id', 'risk_model_id', 'owner_id'], orderBy: 'is_default DESC, name', softDelete: true,
+    guard: async (db, id, data) => {
+      if (!id) return null;
+      const v = (await db.query(`SELECT is_default, (SELECT count(*) FROM risk r WHERE r.risk_view_id = $1 AND r.archived_at IS NULL)::int AS risks FROM risk_view WHERE id = $1`, [id])).rows[0];
+      if (!Object.keys(data).length && v?.is_default) return 'Die Standard-Risikoanalyse kann nicht gelöscht werden. Bitte zuerst eine andere als Standard festlegen.';
+      if (!Object.keys(data).length && v?.risks) return `Die Risikoanalyse enthält noch ${v.risks} Risiken`;
+      return null;
+    },
+    // neues Modell gilt sofort fuer laufende Perioden ohne Bewertungen, sonst ab der naechsten Periode
+    afterWrite: (db, row) => db.query(`UPDATE risk_analysis an SET risk_model_id = $2 WHERE an.risk_view_id = $1 AND an.status = 'in_progress' AND NOT coalesce(an.frozen, false)
+      AND NOT EXISTS (SELECT 1 FROM risk_assessment a WHERE a.risk_analysis_id = an.id)`, [row.id, row.risk_model_id]) },
+  risk: { table: 'risk', columns: ['legal_entity_id', 'risk_view_id', 'title', 'scenario_template_id', 'scenario_text', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'RSK',
+    guard: async (db, id, data) => {
+      if (!id || !data.risk_view_id) return null;
+      const r = (await db.query(`SELECT r.risk_view_id, EXISTS (SELECT 1 FROM risk_assessment a WHERE a.risk_id = r.id) AS assessed FROM risk r WHERE r.id = $1`, [id])).rows[0];
+      return r && r.risk_view_id !== data.risk_view_id && r.assessed ? 'Ein bewertetes Risiko kann nicht in eine andere Risikoanalyse verschoben werden' : null;
+    } },
+  risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'risk_view_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
   measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'responsible_person_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
 };
 

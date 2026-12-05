@@ -132,11 +132,23 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 
 **Gefährdungsmatrix**: Controls des Katalogs × Gefährdungen. **Best-Practice-Vorschlag laden** füllt die Zuordnung ISO/IEC 27002:2022 → BSI G 0 als offene Vorschläge (○); bestätigen oder verwerfen je Zeile, Spalte oder alle auf einmal, Zellen manuell setzen. Weitere Gefährdungskataloge richten Sie unter Stammdaten › Gefährdungen und Szenarien ein; BSI G 0 bleibt schreibgeschützt.
 
+### Risikoanalysen und Risikomodelle
+
+**Risikoanalysen** (Stammdaten › Risikoanalysen): eine unternehmensweite Analyse (z.B. «Cyber-Risiken Muster AG») für die Berichterstattung an die Geschäftsleitung und beliebig viele fachspezifische für ein Produkt, Projekt, eine Applikation oder einen Prozess. Jedes Risiko gehört zu genau einer Risikoanalyse. Der Schalter **Standard-Risikoanalyse** legt fest, welche die Übersicht beim Start zeigt (genau eine). Auf der Übersicht und unter Risiken schalten Sie oben rechts zwischen den Risikoanalysen um.
+
+**Risikomodelle** (Stammdaten › Risikomodell): **Neues Modell** mit Matrix 4 × 4, 5 × 5 oder 4 × 6 (Wahrscheinlichkeit × Auswirkung). Im Editor:
+- **Risikostufe setzen**: Stufe wählen, dann Felder anklicken.
+- **Feldfarbe setzen**: Farbe wählen, dann Felder anklicken (übersteuert die Farbe der Stufe).
+- **Akzeptanzlinie**: akzeptable Felder anklicken; die dicke Linie trennt akzeptabel von nicht akzeptabel. Ohne eigene Linie gilt der Risikoappetit (Score).
+- Stufen mit Farbe, Akzeptanzinstanz je Stufe, Skalenbezeichnungen und Auswirkungskategorien.
+
+Ein Modell, auf dem Bewertungen beruhen, ist gesperrt. Änderungen erfolgen über **Neue Version** (Entwurf), danach **Aktivieren** und der Risikoanalyse zuweisen. Jede Bewertungsperiode merkt sich ihr Modell; die Übersicht der Risikoanalysen zeigt, welches Modell jeweils zugrunde liegt.
+
 ### Risikoprozess
 
-Risiken › **Neues Risiko** › Schritte 1 bis 7 in den Reitern: Szenario in Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie mit Brutto-Bewertung, Controls, Netto- und Zielbewertung, Akzeptanz des Restrisikos. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert mit Begründung.
+Risiken › **Neues Risiko** › Ablauf mit Prozesssymbolen: Szenario, Schutzobjekte, Gefährdungen, Auswirkungen und Brutto, Controls, Netto und Ziel, Akzeptanz, Massnahmen. Erledigte Schritte sind grün mit Haken, Zahlen zeigen die Anzahl Einträge; **Weiter** führt zum nächsten Schritt. Die Netto-Bewertung schlägt das Tool aus den Controls und deren Erfüllungsgrad vor; der Risk Owner bestätigt oder übersteuert mit Begründung.
 
-Bewertungen gehören zu einer **Risikoanalyse pro Jahr und Gesellschaft** (z.B. «Risikoanalyse 2026», wird automatisch angelegt). Mit **Risikoanalyse genehmigen** wird sie eingefroren; die nächste Bewertung startet eine neue Analyse. So entsteht der Mehrjahresvergleich im Reiter 6.
+Bewertungen gehören zu einer **Bewertungsperiode pro Jahr und Gesellschaft** innerhalb der Risikoanalyse (z.B. «Bewertung 2026», wird automatisch mit dem Modell der Risikoanalyse angelegt). Mit **genehmigen** wird sie eingefroren; die nächste Bewertung startet eine neue Periode. So entsteht der Mehrjahresvergleich.
 
 ---
 

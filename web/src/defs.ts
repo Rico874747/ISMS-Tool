@@ -36,6 +36,8 @@ export const LABELS: Record<string, Record<string, string>> = {
   raci: { R: 'Responsible (Durchführung)', A: 'Accountable (Rechenschaft)', C: 'Consulted (Mitwirkung)', I: 'Informed (Information)' },
   tenant_structure: { group: 'Konzerngruppe', single: 'Einzelfirma' },
   engagement_status: { running: 'laufend', completed: 'abgeschlossen' },
+  risk_view_kind: { enterprise: 'unternehmensweit', product: 'Produkt', project: 'Projekt', application: 'Applikation', process: 'Prozess', other: 'andere' },
+  model_status: { draft: 'Entwurf', active: 'aktiv', superseded: 'abgelöst' },
   tenant_type: { customer: 'eigene Organisation', consulting: 'Beratungsmandat', template: 'Vorlage', demo: 'Demo' },
 };
 export const label = (group: keyof typeof LABELS, v?: string | number | null) => (v === null || v === undefined ? '' : LABELS[group][String(v)] ?? String(v));
@@ -176,6 +178,7 @@ export const F = {
   ] as FieldDef[],
   risk: [
     { key: 'title', label: 'Titel', required: true },
+    { key: 'risk_view_id', label: 'Risikoanalyse', type: 'ref', ref: 'risk_view', refLabel: (r: any) => r.name, required: true, table: false },
     { ...leRef, required: true },
     { key: 'scenario_template_id', label: 'Szenario-Vorlage', type: 'ref', ref: 'scenario_template', refLabel: (r: any) => r.name },
     { key: 'scenario_text', label: 'Szenario in Prosa (bezogen auf das Unternehmen)', type: 'textarea' },
@@ -183,6 +186,16 @@ export const F = {
     { key: 'status', label: 'Status', type: 'select', options: O.risk_status },
     { key: 'treatment_option', label: 'Behandlung', type: 'select', options: O.treatment },
     { key: 'next_review_at', label: 'Nächste Überprüfung', type: 'date' },
+  ] as FieldDef[],
+  riskView: [
+    { key: 'name', label: 'Name', required: true, description: 'z.B. «Cyber-Risiken Muster AG» oder «Projekt ERP-Ablösung»' },
+    { key: 'kind', label: 'Art', type: 'select', options: O.risk_view_kind, required: true },
+    { key: 'risk_model_id', label: 'Risikomodell', type: 'ref', ref: 'risk_model', refLabel: (r: any) => `${r.name} (Version ${r.version}${r.status === 'draft' ? ', Entwurf' : r.status === 'superseded' ? ', abgelöst' : ''})`, required: true,
+      description: 'Gilt für neue Bewertungsperioden. Bestehende Bewertungen behalten ihr Modell.' },
+    { ...leRef, label: 'Gesellschaft (leer = ganze Gruppe)', required: false },
+    { key: 'asset_id', label: 'Bezug (Schutzobjekt)', type: 'ref', ref: 'asset', refLabel: (r: any) => `${r.ref_code} ${r.name}`, description: 'z.B. die Applikation oder der Prozess, um den es geht' },
+    userRef('owner_id', 'Verantwortlich'),
+    { key: 'description', label: 'Zweck und Abgrenzung', type: 'textarea', table: false },
   ] as FieldDef[],
   measure: [
     { key: 'title', label: 'Massnahme', required: true },

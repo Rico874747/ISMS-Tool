@@ -7,6 +7,7 @@ import { CrudPage } from '../components/CrudPage';
 import { FieldInput, useRef, type FieldDef } from '../components/fields';
 import { F, O } from '../defs';
 import { RaciMatrix } from './Matrices';
+import { RiskModels, RiskViews } from './RiskModels';
 
 export function MasterData() {
   const { tab } = useParams();
@@ -23,6 +24,7 @@ export function MasterData() {
           <Tabs.Tab value="raci">RACI-Matrix</Tabs.Tab>
           <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
           <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
+          <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
           <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
           <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
           <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
@@ -46,7 +48,8 @@ export function MasterData() {
         </Tabs.Panel>
         <Tabs.Panel value="raci" pt="md"><RaciMatrix /></Tabs.Panel>
         <Tabs.Panel value="profil" pt="md"><CompanyProfile /></Tabs.Panel>
-        <Tabs.Panel value="risikomodell" pt="md"><RiskModel /></Tabs.Panel>
+        <Tabs.Panel value="risikomodell" pt="md"><RiskModels /></Tabs.Panel>
+        <Tabs.Panel value="risikoanalysen" pt="md"><RiskViews /></Tabs.Panel>
         <Tabs.Panel value="klassifizierung" pt="md">
           <Stack>
             <Dimensions />
@@ -94,77 +97,6 @@ function CompanyProfile() {
         {canWrite && <Group justify="flex-end"><Button onClick={() => run(() => put(`/api/company-profile/${cur}`, v), reload, 'Gespeichert')}>Speichern</Button></Group>}
       </Stack>
     </Paper>
-  );
-}
-
-const LEVEL_COLORS: Record<string, string> = { tief: '#2f9e44', mittel: '#f59f00', hoch: '#f76707', 'sehr hoch': '#e03131' };
-
-/** Risikomodell: Matrix Wahrscheinlichkeit x Auswirkung -> Risikostufe, Risikoappetit, Akzeptanzinstanz je Stufe */
-function RiskModel() {
-  const { canWrite } = useApp();
-  const { data, reload } = useApi<any[]>('/api/e/risk_model');
-  const levels = useRef('scale_level');
-  const m = data?.find((x) => x.status === 'active') ?? data?.[0];
-  const [matrix, setMatrix] = useState<Record<string, string>>({});
-  const [authority, setAuthority] = useState<Record<string, string>>({});
-  const [appetite, setAppetite] = useState<number | null>(null);
-  useEffect(() => { if (m) { setMatrix(m.matrix ?? {}); setAuthority(m.acceptance_authority ?? {}); setAppetite(m.appetite_score); } }, [m]);
-  if (!m) return null;
-  const L = levels.filter((x) => x.scale_id === m.likelihood_scale_id).sort((a, b) => b.value - a.value);
-  const I = levels.filter((x) => x.scale_id === m.impact_scale_id).sort((a, b) => a.value - b.value);
-  const labels = [...new Set([...Object.keys(LEVEL_COLORS), ...Object.values(matrix)])];
-  const save = () => run(() => put(`/api/e/risk_model/${m.id}`, { matrix, acceptance_authority: authority, appetite_score: appetite }), reload, 'Risikomodell gespeichert');
-  return (
-    <Grid>
-      <Grid.Col span={{ base: 12, lg: 7 }}>
-        <Stack>
-          <Paper withBorder p="md">
-            <Title order={4}>{m.name} (Version {m.version})</Title>
-            <Text size="sm" c="dimmed" mb="sm">Risikostufe je Kombination aus Eintrittswahrscheinlichkeit (Zeilen) und Auswirkung (Spalten).</Text>
-            <Table withTableBorder withColumnBorders>
-              <Table.Thead><Table.Tr><Table.Th>W \ A</Table.Th>{I.map((i) => <Table.Th key={i.id}>{i.value} {i.label}</Table.Th>)}</Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {L.map((l) => (
-                  <Table.Tr key={l.id}>
-                    <Table.Th>{l.value} {l.label}</Table.Th>
-                    {I.map((i) => {
-                      const k = `${l.value},${i.value}`;
-                      return (
-                        <Table.Td key={k} p={4} style={{ background: LEVEL_COLORS[matrix[k]] ?? undefined }}>
-                          <Select size="xs" data={labels} value={matrix[k] ?? null} disabled={!canWrite} onChange={(v) => setMatrix({ ...matrix, [k]: v ?? '' })} />
-                        </Table.Td>
-                      );
-                    })}
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-            <Grid mt="md">
-              <Grid.Col span={6}>
-                <NumberInput label="Risikoappetit (höchster Score, der ohne Eskalation akzeptiert wird)" value={appetite ?? ''} onChange={(v) => setAppetite(v === '' ? null : Number(v))} />
-              </Grid.Col>
-              <Grid.Col span={6}>
-                <Text size="sm" fw={500}>Wer darf Restrisiken akzeptieren?</Text>
-                {labels.map((lb) => (
-                  <Group key={lb} gap="xs" mt={4} wrap="nowrap">
-                    <Text size="sm" w={80}>{lb}</Text>
-                    <TextInput size="xs" style={{ flex: 1 }} value={authority[lb] ?? ''} onChange={(e) => { const val = e.currentTarget.value; setAuthority((a) => ({ ...a, [lb]: val })); }} />
-                  </Group>
-                ))}
-              </Grid.Col>
-            </Grid>
-            {canWrite && <Group justify="flex-end" mt="md"><Button onClick={save}>Speichern</Button></Group>}
-          </Paper>
-          <CrudPage entity="impact_category" query={`?risk_model_id=${m.id}`} fixed={{ risk_model_id: m.id }} fields={F.impactCategory} title="Auswirkungskategorien" />
-        </Stack>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, lg: 5 }}>
-        <Stack>
-          <Scales kind="likelihood" title="Eintrittswahrscheinlichkeit" />
-          <Scales kind="impact" title="Auswirkung" />
-        </Stack>
-      </Grid.Col>
-    </Grid>
   );
 }
 

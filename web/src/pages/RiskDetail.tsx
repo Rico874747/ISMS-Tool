@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ActionIcon, Alert, Anchor, Badge, Button, Card, Grid, Group, Paper, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
-import { IconArrowLeft, IconEdit, IconTrash, IconSparkles, IconCheck, IconX, IconAlertTriangle, IconLock, IconPlus } from '@tabler/icons-react';
+import { IconArrowLeft, IconEdit, IconTrash, IconSparkles, IconCheck, IconX, IconAlertTriangle, IconLock, IconPlus, IconFileDescription, IconBox, IconGauge, IconShieldCheck, IconChartLine, IconCircleCheck, IconChecklist, IconArrowRight } from '@tabler/icons-react';
 import { useApi, put, post, del, run } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal, useRef, formatDate, invalidateRefs } from '../components/fields';
 import { LevelBadge, StatusBadge } from '../components/Badges';
 import { F, label } from '../defs';
+import { ProcessSteps, type ProcessStep } from '../components/ProcessSteps';
 
 const KIND_LABEL: Record<string, string> = { gross: 'Brutto (ohne Controls)', net: 'Netto (mit vorhandenen Controls)', target: 'Ziel (nach Massnahmen)' };
 
@@ -14,7 +15,8 @@ const KIND_LABEL: Record<string, string> = { gross: 'Brutto (ohne Controls)', ne
 export function levelOf(model: any, l?: number | string | null, i?: number | string | null) {
   if (!l || !i) return null;
   const lbl = model.matrix?.[`${l},${i}`];
-  return lbl ? { label: lbl, color: model.levels?.find((x: any) => x.label === lbl)?.color ?? 'gray', score: Number(l) * Number(i) } : null;
+  return lbl ? { label: lbl, color: model.colors?.[`${l},${i}`] ?? model.levels?.find((x: any) => x.label === lbl)?.color ?? 'gray', score: Number(l) * Number(i),
+    acceptable: (model.acceptable ?? []).includes(`${l},${i}`) } : null;
 }
 
 export function RiskDetail() {
@@ -25,6 +27,7 @@ export function RiskDetail() {
   const [editing, setEditing] = useState(false);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<any[]>([]);
+  const [step, setStep] = useState('szenario');
   if (!data) return null;
   const r = data.risk;
   const cur = (k: string) => data.assessments.find((a: any) => a.kind === k && a.risk_analysis_id === data.analysis?.id);
@@ -41,6 +44,17 @@ export function RiskDetail() {
   const AiButton = ({ kind, label: text }: { kind: string; label: string }) => me?.aiEnabled && canWrite
     ? <Button size="xs" variant="light" color="grape" leftSection={<IconSparkles size={14} />} loading={aiBusy === kind} onClick={() => askAi(kind)}>{text}</Button>
     : me?.aiEnabled ? null : <Tooltip label="KI ist nicht konfiguriert (siehe Anleitung, Abschnitt KI)"><Badge variant="outline" color="gray">KI aus</Badge></Tooltip>;
+  const steps: ProcessStep[] = [
+    { value: 'szenario', label: 'Szenario', icon: <IconFileDescription size={22} />, done: !!r.scenario_text },
+    { value: 'objekte', label: 'Schutzobjekte', icon: <IconBox size={22} />, done: data.assets.length > 0, count: data.assets.length },
+    { value: 'gefaehrdungen', label: 'Gefährdungen', icon: <IconAlertTriangle size={22} />, done: data.hazards.length > 0, count: data.hazards.length },
+    { value: 'brutto', label: 'Auswirkungen und Brutto', icon: <IconGauge size={22} />, done: !!cur('gross') },
+    { value: 'controls', label: 'Controls', icon: <IconShieldCheck size={22} />, done: data.controls.length > 0, count: data.controls.length },
+    { value: 'bewertung', label: 'Netto und Ziel', icon: <IconChartLine size={22} />, done: !!cur('net') },
+    { value: 'akzeptanz', label: 'Akzeptanz', icon: <IconCircleCheck size={22} />, done: data.acceptances.length > 0, optional: true },
+    { value: 'massnahmen', label: 'Massnahmen', icon: <IconChecklist size={22} />, done: data.measures.length > 0, count: data.measures.length, optional: true },
+  ];
+  const stepIdx = steps.findIndex((x) => x.value === step);
   const suggestions = (kind: string) => data.suggestions.filter((s: any) => s.kind === kind);
 
   return (
@@ -51,7 +65,9 @@ export function RiskDetail() {
           <div>
             <Group gap="xs"><Text size="sm" c="dimmed" ff="monospace">{r.ref_code}</Text><StatusBadge status={r.status} />
               {r.treatment_option && <Badge variant="outline" size="sm">{label('treatment', r.treatment_option)}</Badge>}
-              {data.analysis && <Badge variant="dot" size="sm">{data.analysis.name}</Badge>}</Group>
+              {data.view && <Tooltip label="Risikoanalyse, zu der dieses Risiko gehört"><Badge variant="light" size="sm">{data.view.name}</Badge></Tooltip>}
+              {data.analysis && <Badge variant="dot" size="sm">{data.analysis.name}</Badge>}
+              <Tooltip label="Risikomodell, auf dem die Bewertung beruht"><Badge variant="outline" color="gray" size="sm">{data.model.name} v{data.model.version} ({data.model.likelihood.length}×{data.model.impact.length})</Badge></Tooltip></Group>
             <Title order={2}>{r.title}</Title>
           </div>
         </Group>
@@ -63,18 +79,9 @@ export function RiskDetail() {
         </Group>
       </Group>
 
-      <Tabs defaultValue="szenario" keepMounted={false}>
-        <Tabs.List>
-          <Tabs.Tab value="szenario">1 Szenario</Tabs.Tab>
-          <Tabs.Tab value="objekte">2 Schutzobjekte ({data.assets.length})</Tabs.Tab>
-          <Tabs.Tab value="gefaehrdungen">3 Gefährdungen ({data.hazards.length})</Tabs.Tab>
-          <Tabs.Tab value="brutto">4 Auswirkungen und Brutto</Tabs.Tab>
-          <Tabs.Tab value="controls">5 Controls ({data.controls.length})</Tabs.Tab>
-          <Tabs.Tab value="bewertung">6 Netto, Ziel und Verlauf</Tabs.Tab>
-          <Tabs.Tab value="akzeptanz">7 Akzeptanz</Tabs.Tab>
-          <Tabs.Tab value="massnahmen">Massnahmen ({data.measures.length})</Tabs.Tab>
-        </Tabs.List>
+      <Paper withBorder p="md" radius="md"><ProcessSteps steps={steps} value={step} onChange={setStep} /></Paper>
 
+      <Tabs value={step} onChange={(v) => v && setStep(v)} keepMounted={false}>
         <Tabs.Panel value="szenario" pt="md">
           <Paper withBorder p="md">
             <Group justify="space-between" mb="sm"><Title order={4}>Risikoszenario in Prosa</Title><AiButton kind="description" label="Beschreibung vorschlagen" /></Group>
@@ -185,6 +192,10 @@ export function RiskDetail() {
           <Measures data={data} riskId={id!} reload={reload} canWrite={canWrite} />
         </Tabs.Panel>
       </Tabs>
+      <Group justify="space-between">
+        {stepIdx > 0 ? <Button variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={() => setStep(steps[stepIdx - 1].value)}>{steps[stepIdx - 1].label}</Button> : <span />}
+        {stepIdx < steps.length - 1 && <Button variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => setStep(steps[stepIdx + 1].value)}>Weiter: {steps[stepIdx + 1].label}</Button>}
+      </Group>
       <EntityModal entity="risk" fields={F.risk} opened={editing} initial={r} onClose={() => setEditing(false)} onSaved={reload} />
     </Stack>
   );
@@ -313,12 +324,12 @@ function AssessmentCard({ kind, model, current, previous, riskId, reload, canWri
   );
 }
 
-/** Mehrjahresvergleich je Risikoanalyse */
+/** Mehrjahresvergleich je Bewertungsperiode */
 function History({ data, reload, canWrite }: any) {
   const analyses = data.analyses.filter((a: any) => data.assessments.some((x: any) => x.risk_analysis_id === a.id));
   const cell = (a: any, k: string) => data.assessments.find((x: any) => x.risk_analysis_id === a.id && x.kind === k);
-  const approve = () => window.confirm(`${data.analysis.name} genehmigen und einfrieren? Das gilt für alle Risiken dieser Gesellschaft; danach beginnt eine neue Analyse.`)
-    && run(() => post(`/api/risk-analyses/${data.analysis.id}/approve`), reload, 'Risikoanalyse genehmigt');
+  const approve = () => window.confirm(`${data.analysis.name} genehmigen und einfrieren? Das gilt für alle Risiken dieser Gesellschaft in dieser Risikoanalyse; danach beginnt eine neue Bewertungsperiode.`)
+    && run(() => post(`/api/risk-analyses/${data.analysis.id}/approve`), reload, 'Bewertungsperiode genehmigt');
   return (
     <Paper withBorder p="md" mt="md">
       <Group justify="space-between" mb="sm">
@@ -326,7 +337,7 @@ function History({ data, reload, canWrite }: any) {
         {canWrite && data.analysis && <Button size="xs" variant="default" leftSection={<IconLock size={14} />} onClick={approve}>{data.analysis.name} genehmigen</Button>}
       </Group>
       <Table striped>
-        <Table.Thead><Table.Tr><Table.Th>Analyse</Table.Th><Table.Th>Status</Table.Th><Table.Th>Brutto</Table.Th><Table.Th>Netto</Table.Th><Table.Th>Ziel</Table.Th><Table.Th>Netto-Vorschlag / Abweichung</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Periode</Table.Th><Table.Th>Status</Table.Th><Table.Th>Brutto</Table.Th><Table.Th>Netto</Table.Th><Table.Th>Ziel</Table.Th><Table.Th>Netto-Vorschlag / Abweichung</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {analyses.map((a: any) => {
             const n = cell(a, 'net');
@@ -348,7 +359,8 @@ function History({ data, reload, canWrite }: any) {
 
 function Acceptance({ data, riskId, reload, canWrite, net }: any) {
   const [form, setForm] = useState<any>({});
-  const over = net && data.model.appetite != null && net.score > data.model.appetite;
+  // Akzeptanzlinie des Modells, auf dem die Netto-Bewertung beruht
+  const over = net && !(data.model.acceptable ?? []).includes(`${net.likelihood},${net.impact}`);
   const authority = net ? data.model.authority?.[net.level_label] : null;
   return (
     <Grid>
@@ -359,8 +371,8 @@ function Acceptance({ data, riskId, reload, canWrite, net }: any) {
           {net && <>
             <Group mb="sm"><Text size="sm">Netto-Risiko ({net.analysis_name}):</Text><LevelBadge label={net.level_label} color={net.level_color} score={net.score} /></Group>
             {over
-              ? <Alert color="orange" icon={<IconAlertTriangle />} mb="sm">Das Netto-Risiko liegt über dem Risikoappetit (Score {data.model.appetite}).{authority ? ` Akzeptanz durch: ${authority}.` : ''}</Alert>
-              : <Alert color="green" mb="sm">Das Netto-Risiko liegt innerhalb des Risikoappetits.{authority ? ` Akzeptanz durch: ${authority}.` : ''}</Alert>}
+              ? <Alert color="orange" icon={<IconAlertTriangle />} mb="sm">Das Netto-Risiko liegt über der Akzeptanzlinie des Risikomodells.{authority ? ` Akzeptanz durch: ${authority}.` : ''}</Alert>
+              : <Alert color="green" mb="sm">Das Netto-Risiko liegt innerhalb der Akzeptanzlinie.{authority ? ` Akzeptanz durch: ${authority}.` : ''}</Alert>}
             {canWrite && <Stack gap="xs">
               <Text size="xs" c="dimmed">Die Akzeptanz wird auf Ihren Namen erfasst.</Text>
               <TextInput type="date" label="Gültig bis" required value={form.valid_until ?? ''} onChange={(e) => setForm({ ...form, valid_until: e.currentTarget.value })} />
@@ -380,7 +392,7 @@ function Acceptance({ data, riskId, reload, canWrite, net }: any) {
                 <LevelBadge label={a.level_label} color={a.level_color} score={a.score} /></Group>
               <Text size="sm">{a.justification}</Text>
               {a.conditions && <Text size="xs" c="dimmed">Auflagen: {a.conditions}</Text>}
-              {!a.within_appetite && <Text size="xs" c="orange">ausserhalb Risikoappetit{a.required_authority ? `, Instanz: ${a.required_authority}` : ''}</Text>}
+              {!a.within_appetite && <Text size="xs" c="orange">ausserhalb Akzeptanzlinie{a.required_authority ? `, Instanz: ${a.required_authority}` : ''}</Text>}
             </Card>
           ))}
           {!data.acceptances.length && <Text size="sm" c="dimmed">Keine</Text>}

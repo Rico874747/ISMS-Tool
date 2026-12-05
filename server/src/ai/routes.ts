@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { nextRef, type Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { getProvider } from './providers.js';
-import { activeModel, currentAnalysis } from '../routes/risks.js';
+import { currentAnalysis, modelForRisk } from '../routes/risks.js';
 
 type Kind = 'description' | 'hazards' | 'impacts' | 'controls';
 
@@ -40,7 +40,7 @@ async function context(db: Db, riskId: string) {
   return { risk, text: lines.filter(Boolean).join('\n') };
 }
 
-async function buildRequest(db: Db, kind: Kind, ctx: string) {
+async function buildRequest(db: Db, kind: Kind, ctx: string, riskId: string) {
   switch (kind) {
     case 'description':
       return {
@@ -58,7 +58,7 @@ async function buildRequest(db: Db, kind: Kind, ctx: string) {
       };
     }
     case 'impacts': {
-      const model = await activeModel(db);
+      const model = await modelForRisk(db, (await db.query('SELECT legal_entity_id, risk_view_id FROM risk WHERE id = $1', [riskId])).rows[0]);
       const cats = (await db.query('SELECT code, name FROM impact_category WHERE risk_model_id = $1 ORDER BY sort_order', [model.id])).rows;
       return {
         user: `${ctx}\n\nAuswirkungskategorien (Code = Name): ${cats.map((c) => `${c.code} = ${c.name}`).join(', ')}\nAuswirkungsskala: ${model.impact.map((l) => `${l.value} = ${l.label} (${l.description ?? ''})`).join('; ')}\n\nBeurteile für jede relevante Kategorie die mögliche Auswirkung im Schadensfall (ohne Controls) qualitativ. Keine Frankenbeträge. Kategorie mit ihrem Code angeben.`,
@@ -92,7 +92,7 @@ export async function aiRoutes(app: FastifyInstance) {
     if (!provider) return reply.code(400).send({ error: 'Keine KI konfiguriert. Bitte AI_PROVIDER und Schlüssel in der Datei .env setzen.' });
     const s = req.session!;
     // Kontext lesen (kurze Transaktion), KI aufrufen (ausserhalb), Ergebnis speichern
-    const prep = await tx(req, async (db) => buildRequest(db, kind, (await context(db, id)).text));
+    const prep = await tx(req, async (db) => buildRequest(db, kind, (await context(db, id)).text, id));
     const started = Date.now();
     let result;
     try {
@@ -139,13 +139,13 @@ export async function aiRoutes(app: FastifyInstance) {
           await db.query(`INSERT INTO risk_hazard (tenant_id, risk_id, hazard_id, relevance, rationale, origin) VALUES (current_tenant(),$1,$2,$3,$4,'ai_suggestion')
             ON CONFLICT (risk_id, hazard_id) DO UPDATE SET relevance = EXCLUDED.relevance, rationale = EXCLUDED.rationale`, [riskId, h.id, c.relevance, c.rationale]);
         } else if (sug.target_type === 'impact') {
-          const model = await activeModel(db);
+          const risk = (await db.query('SELECT legal_entity_id, risk_view_id FROM risk WHERE id = $1', [riskId])).rows[0];
+          const model = await modelForRisk(db, risk);
           const cat = (await db.query('SELECT id FROM impact_category WHERE risk_model_id = $1 AND (code = $2 OR name = $2)', [model.id, c.category])).rows[0];
           if (!cat) return reply.code(400).send({ error: `Kategorie ${c.category} unbekannt` });
           const lv = model.impact.find((x) => x.value === Number(c.level));
           if (!lv) return reply.code(400).send({ error: `Stufe ${c.level} gibt es in der Auswirkungsskala nicht` });
-          const risk = (await db.query('SELECT legal_entity_id FROM risk WHERE id = $1', [riskId])).rows[0];
-          const analysis = await currentAnalysis(db, risk.legal_entity_id, false);
+          const analysis = await currentAnalysis(db, risk, false);
           const gross = analysis ? (await db.query(`SELECT id FROM risk_assessment WHERE risk_id = $1 AND risk_analysis_id = $2 AND type = 'gross'`, [riskId, analysis.id])).rows[0] : null;
           if (gross) {
             await db.query(`INSERT INTO risk_impact (tenant_id, risk_assessment_id, impact_category_id, level_id, description, origin) VALUES (current_tenant(),$1,$2,$3,$4,'ai_suggestion')

@@ -127,7 +127,7 @@ export function RaciMatrix() {
       <Group justify="space-between" mb="xs">
         <div>
           <Title order={4}>RACI-Matrix je Control</Title>
-          <Text size="sm" c="dimmed">R Durchführung (Responsible, «D» der Vorlage), A Rechenschaft (höchstens eine Rolle), C Mitwirkung, I Information. Jedes Control braucht mindestens ein R.</Text>
+          <Text size="sm" c="dimmed">R Durchführung (Responsible), A Rechenschaft (höchstens eine Rolle), C Mitwirkung, I Information. Jedes Control braucht mindestens ein R.</Text>
         </div>
         <Group>
           <Select size="xs" data={fws.map((f) => ({ value: f.id, label: `${f.name} ${f.version}` }))} value={fw} onChange={(v) => { setFw(v); setChapter(null); }} />

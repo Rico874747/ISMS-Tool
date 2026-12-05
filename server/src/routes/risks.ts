@@ -8,6 +8,8 @@ export interface Level { id: string; value: number; label: string; color: string
 export interface ModelInfo {
   id: string;
   name: string;
+  version: number;
+  status: string;
   matrix: Record<string, string>;
   appetite: number | null;
   aggregation: string;
@@ -15,44 +17,86 @@ export interface ModelInfo {
   likelihood: Level[];
   impact: Level[];
   levels: { label: string; color: string }[];
+  /** Farbe je Feld "W,A" (Feld-Farbe, sonst Farbe der Stufe) */
+  colors: Record<string, string>;
+  /** akzeptable Felder "W,A" (Akzeptanzlinie) */
+  acceptable: string[];
 }
 
 export const levelColor = (label?: string | null) => (label ? LEVEL_COLORS[label] ?? '#868e96' : null);
 
-export async function activeModel(db: Db): Promise<ModelInfo> {
-  const m = (await db.query(`SELECT * FROM risk_model WHERE status = 'active' ORDER BY valid_from DESC NULLS LAST, version DESC LIMIT 1`)).rows[0];
-  if (!m) throw new Error('Kein aktives Risikomodell definiert');
+/** Risikomodell mit Skalen, Farben und Akzeptanzlinie */
+export async function modelInfo(db: Db, modelId: string): Promise<ModelInfo> {
+  const m = (await db.query(`SELECT * FROM risk_model WHERE id = $1`, [modelId])).rows[0];
+  if (!m) throw new Error('Risikomodell nicht gefunden');
   const levels = async (scaleId: string) =>
     (await db.query('SELECT id, value, label, color, description FROM scale_level WHERE scale_id = $1 ORDER BY value', [scaleId])).rows as Level[];
   const matrix = (m.matrix ?? {}) as Record<string, string>;
-  const labels = [...new Set([...Object.keys(LEVEL_COLORS), ...Object.values(matrix)])].filter((l) => Object.values(matrix).includes(l));
+  const defs: { label: string; color: string }[] = Array.isArray(m.level_defs) && m.level_defs.length
+    ? m.level_defs : Object.entries(LEVEL_COLORS).map(([label, color]) => ({ label, color }));
+  const likelihood = await levels(m.likelihood_scale_id);
+  const impact = await levels(m.impact_scale_id);
+  const colors: Record<string, string> = {};
+  const acceptable: string[] = [];
+  for (const l of likelihood) for (const i of impact) {
+    const k = `${l.value},${i.value}`;
+    colors[k] = m.cell_colors?.[k] ?? defs.find((d) => d.label === matrix[k])?.color ?? '#dee2e6';
+    const ok = Array.isArray(m.acceptable_cells) ? m.acceptable_cells.includes(k) : m.appetite_score != null && l.value * i.value <= Number(m.appetite_score);
+    if (ok) acceptable.push(k);
+  }
   return {
-    id: m.id, name: m.name, matrix, appetite: m.appetite_score, aggregation: m.impact_aggregation ?? 'max',
-    authority: m.acceptance_authority ?? {},
-    likelihood: await levels(m.likelihood_scale_id),
-    impact: await levels(m.impact_scale_id),
-    levels: labels.map((label) => ({ label, color: levelColor(label)! })),
+    id: m.id, name: m.name, version: m.version, status: m.status, matrix, appetite: m.appetite_score, aggregation: m.impact_aggregation ?? 'max',
+    authority: m.acceptance_authority ?? {}, likelihood, impact, levels: defs, colors, acceptable,
   };
 }
 
-export function levelFor(model: ModelInfo, l: number, i: number) {
-  const label = model.matrix[`${l},${i}`] ?? null;
-  return { label, color: levelColor(label) };
+/** Aktives Risikomodell (Vorgabe fuer neue Risikoanalysen) */
+export async function activeModel(db: Db): Promise<ModelInfo> {
+  const m = (await db.query(`SELECT id FROM risk_model WHERE status = 'active' ORDER BY valid_from DESC NULLS LAST, version DESC LIMIT 1`)).rows[0]
+    ?? (await db.query(`SELECT id FROM risk_model ORDER BY version DESC LIMIT 1`)).rows[0];
+  if (!m) throw new Error('Kein aktives Risikomodell definiert');
+  return modelInfo(db, m.id);
 }
 
-/** Laufende Risikoanalyse der Gesellschaft; legt bei Bedarf «Risikoanalyse <Jahr>» an. */
-export async function currentAnalysis(db: Db, legalEntityId: string, create: boolean) {
-  const a = (await db.query(`SELECT * FROM risk_analysis WHERE legal_entity_id = $1 AND status = 'in_progress' AND NOT coalesce(frozen, false)
-    ORDER BY period_start DESC NULLS LAST LIMIT 1`, [legalEntityId])).rows[0];
+export function levelFor(model: ModelInfo, l: number, i: number) {
+  const k = `${l},${i}`;
+  const label = model.matrix[k] ?? null;
+  return { label, color: model.colors[k] ?? levelColor(label) };
+}
+
+/** Modelle nach Bedarf laden (fuer Listen ueber mehrere Risikoanalysen) */
+export function modelCache(db: Db) {
+  const cache = new Map<string, Promise<ModelInfo>>();
+  return (id: string) => { if (!cache.has(id)) cache.set(id, modelInfo(db, id)); return cache.get(id)!; };
+}
+
+/** Standard-Risikoanalyse des Mandanten (bzw. die erste) */
+export async function defaultView(db: Db) {
+  return (await db.query(`SELECT * FROM risk_view WHERE archived_at IS NULL ORDER BY is_default DESC, created_at LIMIT 1`)).rows[0] ?? null;
+}
+
+/** Laufende Bewertungsperiode des Risikos (je Risikoanalyse und Gesellschaft); legt bei Bedarf «Bewertung <Jahr>» mit dem Modell der Risikoanalyse an. */
+export async function currentAnalysis(db: Db, risk: { legal_entity_id: string; risk_view_id: string }, create: boolean) {
+  const a = (await db.query(`SELECT * FROM risk_analysis WHERE legal_entity_id = $1 AND risk_view_id = $2 AND status = 'in_progress' AND NOT coalesce(frozen, false)
+    ORDER BY period_start DESC NULLS LAST LIMIT 1`, [risk.legal_entity_id, risk.risk_view_id])).rows[0];
   if (a || !create) return a ?? null;
-  const model = await activeModel(db);
+  const view = (await db.query(`SELECT * FROM risk_view WHERE id = $1`, [risk.risk_view_id])).rows[0];
   const y = new Date().getFullYear();
-  return (await db.query(`INSERT INTO risk_analysis (tenant_id, legal_entity_id, name, period_start, period_end, risk_model_id, status)
-    VALUES (current_tenant(), $1, $2, $3, $4, $5, 'in_progress') RETURNING *`, [legalEntityId, `Risikoanalyse ${y}`, `${y}-01-01`, `${y}-12-31`, model.id])).rows[0];
+  return (await db.query(`INSERT INTO risk_analysis (tenant_id, legal_entity_id, risk_view_id, name, period_start, period_end, risk_model_id, status)
+    VALUES (current_tenant(), $1, $2, $3, $4, $5, $6, 'in_progress') RETURNING *`,
+    [risk.legal_entity_id, risk.risk_view_id, `Bewertung ${y}`, `${y}-01-01`, `${y}-12-31`, view.risk_model_id])).rows[0];
+}
+
+/** Modell eines Risikos: das der laufenden Periode, sonst das der Risikoanalyse */
+export async function modelForRisk(db: Db, risk: { legal_entity_id: string; risk_view_id: string }) {
+  const a = await currentAnalysis(db, risk, false);
+  if (a) return modelInfo(db, a.risk_model_id);
+  const v = (await db.query(`SELECT risk_model_id FROM risk_view WHERE id = $1`, [risk.risk_view_id])).rows[0];
+  return v ? modelInfo(db, v.risk_model_id) : activeModel(db);
 }
 
 const ASSESSMENT_SQL = `
-  SELECT a.id, a.risk_id, a.risk_analysis_id, an.name AS analysis_name, an.frozen, an.status AS analysis_status, an.period_start,
+  SELECT a.id, a.risk_id, a.risk_analysis_id, an.name AS analysis_name, an.frozen, an.status AS analysis_status, an.period_start, an.risk_model_id,
          a.type AS kind, l.value AS likelihood, i.value AS impact, a.score, a.risk_level AS level_label,
          a.suggested_score, a.override_reason, a.rationale, a.assessed_at, u.display_name AS assessed_by
     FROM risk_assessment a
@@ -62,10 +106,15 @@ const ASSESSMENT_SQL = `
     LEFT JOIN app_user u ON u.id = a.assessed_by`;
 
 const withColor = <T extends { level_label?: string | null }>(r: T) => ({ ...r, level_color: levelColor(r.level_label) });
+/** Farbe einer Bewertung aus ihrem Modell (Feld-Farbe) */
+async function colorize<T extends { level_label?: string | null; risk_model_id?: string; likelihood?: number; impact?: number }>(rows: T[], get: (id: string) => Promise<ModelInfo>) {
+  for (const r of rows as any[]) r.level_color = r.risk_model_id && r.likelihood ? (await get(r.risk_model_id)).colors[`${r.likelihood},${r.impact}`] ?? levelColor(r.level_label) : levelColor(r.level_label);
+  return rows as (T & { level_color: string | null })[];
+}
 
 /** Letzte Bewertung je Art (aus der juengsten Analyseperiode) als Lateral-Join */
 const latest = (type: string, alias: string) => `
-  LEFT JOIN LATERAL (SELECT l.value AS l, i.value AS i, a.score, a.risk_level
+  LEFT JOIN LATERAL (SELECT l.value AS l, i.value AS i, a.score, a.risk_level, an.risk_model_id AS m
     FROM risk_assessment a JOIN risk_analysis an ON an.id = a.risk_analysis_id
     JOIN scale_level l ON l.id = a.likelihood_level_id JOIN scale_level i ON i.id = a.impact_level_id
    WHERE a.risk_id = r.id AND a.type = '${type}' ORDER BY an.period_start DESC NULLS LAST, a.assessed_at DESC LIMIT 1) ${alias} ON true`;
@@ -99,26 +148,43 @@ export async function netProposal(db: Db, riskId: string, analysisId: string | n
 }
 
 export async function riskRoutes(app: FastifyInstance) {
-  app.get('/api/risk-model', { preHandler: requireAuth }, async (req) => tx(req, (db) => activeModel(db)));
+  // Modell einer Risikoanalyse (Standard: Standard-Risikoanalyse)
+  app.get('/api/risk-model', { preHandler: requireAuth }, async (req) => {
+    const { view } = req.query as { view?: string };
+    return tx(req, async (db) => {
+      const v = view ? (await db.query('SELECT * FROM risk_view WHERE id = $1', [view])).rows[0] : await defaultView(db);
+      return v ? modelInfo(db, v.risk_model_id) : activeModel(db);
+    });
+  });
 
   app.get('/api/risks', { preHandler: requireAuth }, async (req) => {
-    const { le } = req.query as { le?: string };
+    const { le, view } = req.query as { le?: string; view?: string };
     return tx(req, async (db) => {
+      const get = modelCache(db);
       const rows = (await db.query(`
         SELECT r.*, u.display_name AS owner_name, le.name AS legal_entity_name, st.name AS scenario_name,
                g.l AS gross_l, g.i AS gross_i, g.score AS gross_score, g.risk_level AS gross_level,
                n.l AS net_l, n.i AS net_i, n.score AS net_score, n.risk_level AS net_level,
-               t.score AS target_score, t.risk_level AS target_level,
+               t.score AS target_score, t.risk_level AS target_level, g.m AS gross_m, n.m AS net_m, t.m AS target_m, t.l AS target_l, t.i AS target_i,
+               rv.name AS risk_view_name,
                (SELECT count(*) FROM risk_measure rm JOIN measure m ON m.id = rm.measure_id
                  WHERE rm.risk_id = r.id AND m.archived_at IS NULL AND m.status NOT IN ('done','cancelled'))::int AS open_measures
           FROM risk r
           LEFT JOIN app_user u ON u.id = r.risk_owner_id
           LEFT JOIN legal_entity le ON le.id = r.legal_entity_id
           LEFT JOIN scenario_template st ON st.id = r.scenario_template_id
+          LEFT JOIN risk_view rv ON rv.id = r.risk_view_id
           ${latest('gross', 'g')} ${latest('net', 'n')} ${latest('target', 't')}
-         WHERE r.archived_at IS NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1)
-         ORDER BY coalesce(n.score, g.score, 0) DESC, r.ref_code`, [le || null])).rows;
-      return rows.map((r) => ({ ...r, gross_color: levelColor(r.gross_level), net_color: levelColor(r.net_level), target_color: levelColor(r.target_level) }));
+         WHERE r.archived_at IS NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1) AND ($2::uuid IS NULL OR r.risk_view_id = $2)
+         ORDER BY coalesce(n.score, g.score, 0) DESC, r.ref_code`, [le || null, view || null])).rows;
+      const col = async (m: string | null, l: number | null, i: number | null, label: string | null) =>
+        m && l ? (await get(m)).colors[`${l},${i}`] ?? levelColor(label) : levelColor(label);
+      for (const r of rows) {
+        r.gross_color = await col(r.gross_m, r.gross_l, r.gross_i, r.gross_level);
+        r.net_color = await col(r.net_m, r.net_l, r.net_i, r.net_level);
+        r.target_color = await col(r.target_m, r.target_l, r.target_i, r.target_level);
+      }
+      return rows;
     });
   });
 
@@ -127,13 +193,15 @@ export async function riskRoutes(app: FastifyInstance) {
     return tx(req, async (db) => {
       const risk = (await db.query('SELECT * FROM risk WHERE id = $1', [id])).rows[0];
       if (!risk) return reply.code(404).send({ error: 'Nicht gefunden' });
-      const model = await activeModel(db);
-      const analysis = await currentAnalysis(db, risk.legal_entity_id, false);
-      const analyses = (await db.query(`SELECT * FROM risk_analysis WHERE legal_entity_id = $1 ORDER BY period_start DESC NULLS LAST`, [risk.legal_entity_id])).rows;
+      const analysis = await currentAnalysis(db, risk, false);
+      const model = await modelForRisk(db, risk);
+      const view = (await db.query(`SELECT v.*, m.name AS model_name, m.version AS model_version FROM risk_view v JOIN risk_model m ON m.id = v.risk_model_id WHERE v.id = $1`, [risk.risk_view_id])).rows[0] ?? null;
+      const analyses = (await db.query(`SELECT an.*, m.name AS model_name, m.version AS model_version FROM risk_analysis an LEFT JOIN risk_model m ON m.id = an.risk_model_id
+        WHERE an.legal_entity_id = $1 AND an.risk_view_id = $2 ORDER BY an.period_start DESC NULLS LAST`, [risk.legal_entity_id, risk.risk_view_id])).rows;
       const assets = (await db.query(`SELECT ra.*, a.name, a.ref_code, g.name AS group_name FROM risk_asset ra JOIN asset a ON a.id = ra.asset_id
         JOIN asset_group g ON g.id = a.asset_group_id WHERE ra.risk_id = $1 ORDER BY a.ref_code`, [id])).rows;
       const hazards = (await db.query(`SELECT rh.*, h.code, h.name, h.category FROM risk_hazard rh JOIN hazard h ON h.id = rh.hazard_id WHERE rh.risk_id = $1 ORDER BY h.code`, [id])).rows;
-      const assessments = (await db.query(`${ASSESSMENT_SQL} WHERE a.risk_id = $1 ORDER BY an.period_start DESC NULLS LAST, a.type`, [id])).rows.map(withColor);
+      const assessments = await colorize((await db.query(`${ASSESSMENT_SQL} WHERE a.risk_id = $1 ORDER BY an.period_start DESC NULLS LAST, a.type`, [id])).rows, modelCache(db));
       const gross = assessments.find((a) => a.kind === 'gross' && a.risk_analysis_id === analysis?.id);
       // Auswirkungen gehoeren zur Brutto-Bewertung der laufenden Analyse (sonst: letzte Brutto-Bewertung als Vorlage)
       const impactSource = gross ?? assessments.find((a) => a.kind === 'gross');
@@ -153,7 +221,7 @@ export async function riskRoutes(app: FastifyInstance) {
       const { controls, proposal } = await netProposal(db, id, analysis?.id ?? null, model);
       const values = impacts.map((i: { level_value: number | null }) => i.level_value ?? 0);
       const grossImpactProposal = Math.max(0, ...values) || null;
-      return { risk, model, analysis, analyses, assets, hazards, impacts, impactsFrom: impactSource ? { analysis_name: impactSource.analysis_name, current: !!gross } : null,
+      return { risk, view, model, analysis, analyses, assets, hazards, impacts, impactsFrom: impactSource ? { analysis_name: impactSource.analysis_name, current: !!gross } : null,
         controls, assessments, acceptances, measures, suggestions, netProposal: proposal, grossImpactProposal };
     });
   });
@@ -168,8 +236,8 @@ export async function riskRoutes(app: FastifyInstance) {
     return tx(req, async (db) => {
       const risk = (await db.query('SELECT * FROM risk WHERE id = $1', [id])).rows[0];
       if (!risk) return reply.code(404).send({ error: 'Nicht gefunden' });
-      const model = await activeModel(db);
-      const analysis = await currentAnalysis(db, risk.legal_entity_id, true);
+      const analysis = await currentAnalysis(db, risk, true);
+      const model = await modelInfo(db, analysis.risk_model_id);
       const L = model.likelihood.find((x) => x.value === Number(b.likelihood));
       const I = model.impact.find((x) => x.value === Number(b.impact));
       if (!L || !I) return reply.code(400).send({ error: 'Bitte Wahrscheinlichkeit und Auswirkung wählen' });
@@ -202,7 +270,7 @@ export async function riskRoutes(app: FastifyInstance) {
         }
       }
       if (risk.status === 'identified') await db.query(`UPDATE risk SET status = 'assessed' WHERE id = $1`, [id]);
-      return (await db.query(`${ASSESSMENT_SQL} WHERE a.id = $1`, [row.id])).rows.map(withColor)[0];
+      return (await colorize((await db.query(`${ASSESSMENT_SQL} WHERE a.id = $1`, [row.id])).rows, modelCache(db)))[0];
     });
   });
 
@@ -213,11 +281,13 @@ export async function riskRoutes(app: FastifyInstance) {
     if (!b.valid_until || !b.justification?.trim()) return reply.code(400).send({ error: 'Gültig bis und Begründung sind nötig' });
     const s = req.session!;
     return tx(req, async (db) => {
-      const net = (await db.query(`SELECT a.* FROM risk_assessment a JOIN risk_analysis an ON an.id = a.risk_analysis_id
+      const net = (await db.query(`SELECT a.*, an.risk_model_id, l.value AS l, i.value AS i FROM risk_assessment a JOIN risk_analysis an ON an.id = a.risk_analysis_id
+        JOIN scale_level l ON l.id = a.likelihood_level_id JOIN scale_level i ON i.id = a.impact_level_id
         WHERE a.risk_id = $1 AND a.type = 'net' ORDER BY an.period_start DESC NULLS LAST, a.assessed_at DESC LIMIT 1`, [id])).rows[0];
       if (!net) return reply.code(400).send({ error: 'Bitte zuerst die Netto-Bewertung erfassen' });
-      const model = await activeModel(db);
-      const within = model.appetite === null || net.score <= model.appetite;
+      const model = await modelInfo(db, net.risk_model_id);
+      // innerhalb der Akzeptanzlinie des Modells, auf dem die Bewertung beruht
+      const within = model.acceptable.includes(`${net.l},${net.i}`);
       const row = (await db.query(`INSERT INTO risk_acceptance (tenant_id, risk_id, risk_assessment_id, within_appetite, required_authority, accepted_by, accepted_at, valid_until, justification, conditions)
         VALUES (current_tenant(),$1,$2,$3,$4,$5, now(), $6,$7,$8) RETURNING *`,
         [id, net.id, within, model.authority[net.risk_level] ?? null, s.userId, b.valid_until, b.justification, b.conditions || null])).rows[0];
@@ -247,34 +317,43 @@ export async function riskRoutes(app: FastifyInstance) {
   });
 
   app.get('/api/dashboard', { preHandler: requireAuth }, async (req) => {
-    const { le } = req.query as { le?: string };
+    const { le, view: viewId } = req.query as { le?: string; view?: string };
     const leId = le || null;
     return tx(req, async (db) => {
-      const model = await activeModel(db);
-      const risks = (await db.query(`
+      const views = (await db.query(`SELECT v.id, v.name, v.kind, v.is_default, v.risk_model_id, m.name AS model_name, m.version AS model_version
+        FROM risk_view v JOIN risk_model m ON m.id = v.risk_model_id WHERE v.archived_at IS NULL ORDER BY v.is_default DESC, v.name`)).rows;
+      const view = views.find((v) => v.id === viewId) ?? views[0] ?? null;
+      const vId = view?.id ?? null;
+      const model = view ? await modelInfo(db, view.risk_model_id) : await activeModel(db);
+      const get = modelCache(db);
+      // Heatmap zeigt nur Bewertungen nach dem Modell der Risikoanalyse (andere Modellversionen werden gezaehlt)
+      const all = (await db.query(`
         SELECT r.id, r.ref_code, r.title, coalesce(n.l, g.l) AS likelihood, coalesce(n.i, g.i) AS impact, coalesce(n.score, g.score) AS score,
-               coalesce(n.risk_level, g.risk_level) AS level_label, CASE WHEN n.score IS NOT NULL THEN 'net' ELSE 'gross' END AS kind
+               coalesce(n.risk_level, g.risk_level) AS level_label, CASE WHEN n.score IS NOT NULL THEN 'net' ELSE 'gross' END AS kind,
+               CASE WHEN n.score IS NOT NULL THEN n.m ELSE g.m END AS risk_model_id
           FROM risk r ${latest('gross', 'g')} ${latest('net', 'n')}
-         WHERE r.archived_at IS NULL AND g.score IS NOT NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1)`, [leId])).rows.map(withColor);
+         WHERE r.archived_at IS NULL AND g.score IS NOT NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1) AND ($2::uuid IS NULL OR r.risk_view_id = $2)`, [leId, vId])).rows;
+      const risks = await colorize(all.filter((r) => r.risk_model_id === model.id), get);
+      const otherModel = all.length - risks.length;
       const counts = (await db.query(`SELECT
           (SELECT count(*) FROM asset WHERE archived_at IS NULL AND ($1::uuid IS NULL OR legal_entity_id = $1))::int AS assets,
-          (SELECT count(*) FROM risk WHERE archived_at IS NULL AND ($1::uuid IS NULL OR legal_entity_id = $1))::int AS risks,
+          (SELECT count(*) FROM risk WHERE archived_at IS NULL AND ($1::uuid IS NULL OR legal_entity_id = $1) AND ($2::uuid IS NULL OR risk_view_id = $2))::int AS risks,
           (SELECT count(*) FROM control WHERE archived_at IS NULL)::int AS controls,
           (SELECT count(*) FROM measure WHERE archived_at IS NULL AND status NOT IN ('done','cancelled') AND ($1::uuid IS NULL OR legal_entity_id = $1))::int AS open_measures,
           (SELECT count(*) FROM measure WHERE archived_at IS NULL AND status NOT IN ('done','cancelled') AND due_date < current_date AND ($1::uuid IS NULL OR legal_entity_id = $1))::int AS overdue_measures,
-          (SELECT count(*) FROM risk r WHERE archived_at IS NULL AND ($1::uuid IS NULL OR legal_entity_id = $1)
-             AND NOT EXISTS (SELECT 1 FROM risk_assessment a WHERE a.risk_id = r.id))::int AS unassessed_risks`, [leId])).rows[0];
+          (SELECT count(*) FROM risk r WHERE archived_at IS NULL AND ($1::uuid IS NULL OR legal_entity_id = $1) AND ($2::uuid IS NULL OR risk_view_id = $2)
+             AND NOT EXISTS (SELECT 1 FROM risk_assessment a WHERE a.risk_id = r.id))::int AS unassessed_risks`, [leId, vId])).rows[0];
       const trend = (await db.query(`
         SELECT extract(year FROM coalesce(an.period_start, a.assessed_at))::int AS year, a.type AS kind,
                round(avg(a.score)::numeric, 1)::float AS avg_score, count(DISTINCT a.risk_id)::int AS risks
           FROM risk_assessment a JOIN risk r ON r.id = a.risk_id JOIN risk_analysis an ON an.id = a.risk_analysis_id
-         WHERE r.archived_at IS NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1)
-         GROUP BY 1, 2 ORDER BY 1, 2`, [leId])).rows;
+         WHERE r.archived_at IS NULL AND ($1::uuid IS NULL OR r.legal_entity_id = $1) AND ($2::uuid IS NULL OR r.risk_view_id = $2)
+         GROUP BY 1, 2 ORDER BY 1, 2`, [leId, vId])).rows;
       const upcomingMeasures = (await db.query(`SELECT m.id, m.ref_code, m.title, m.due_date, u.display_name AS responsible_name
           FROM measure m LEFT JOIN app_user u ON u.id = m.responsible_id
          WHERE m.archived_at IS NULL AND m.status NOT IN ('done','cancelled') AND m.due_date < current_date + 30 AND ($1::uuid IS NULL OR m.legal_entity_id = $1)
          ORDER BY m.due_date LIMIT 10`, [leId])).rows;
-      return { model, risks, counts, trend, upcomingMeasures };
+      return { model, views, view, risks, otherModel, counts, trend, upcomingMeasures };
     });
   });
 }

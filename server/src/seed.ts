@@ -3,6 +3,7 @@ import { hashPassword } from './auth.js';
 import { config } from './config.js';
 import { copyTenantContent } from './tenant-copy.js';
 import { ensureDefaultHazardCatalog } from './hazards.js';
+import { createSizedModel, DEFAULT_LEVELS, ensureDefaultRiskView } from './risk-models.js';
 
 type Row = Record<string, any>;
 const one = async (db: Db, sql: string, params: unknown[]): Promise<Row> => (await db.query(sql, params)).rows[0];
@@ -50,9 +51,9 @@ export async function seedTenantDefaults(db: Db, tenantId: string, main: string 
     const s = l * i;
     matrix[`${l},${i}`] = s >= 12 ? 'sehr hoch' : s >= 8 ? 'hoch' : s >= 4 ? 'mittel' : 'tief';
   }
-  const rm = await one(db, `INSERT INTO risk_model (tenant_id, name, version, likelihood_scale_id, impact_scale_id, matrix, appetite_score, acceptance_authority, status, valid_from)
-    VALUES ($1,'Standard-Risikomodell',1,$2,$3,$4,6,$5,'active',current_date) RETURNING id`,
-    [T, lScale, iScale, JSON.stringify(matrix), JSON.stringify({ tief: 'Risk Owner', mittel: 'Risk Owner', hoch: 'CISO', 'sehr hoch': 'Geschäftsleitung' })]);
+  const rm = await one(db, `INSERT INTO risk_model (tenant_id, name, version, likelihood_scale_id, impact_scale_id, matrix, appetite_score, acceptance_authority, status, valid_from, level_defs, description)
+    VALUES ($1,'Standard-Risikomodell',1,$2,$3,$4,6,$5,'active',current_date,$6,'Matrix 4×4, Stufen tief bis sehr hoch') RETURNING id`,
+    [T, lScale, iScale, JSON.stringify(matrix), JSON.stringify({ tief: 'Risk Owner', mittel: 'Risk Owner', hoch: 'CISO', 'sehr hoch': 'Geschäftsleitung' }), JSON.stringify(DEFAULT_LEVELS)]);
   const impacts: [string, string][] = [['operational', 'Operativ'], ['legal', 'Rechtlich / Compliance'], ['financial', 'Finanziell'],
     ['reputation', 'Reputation'], ['privacy', 'Datenschutz / Privacy'], ['safety', 'Personenschäden']];
   for (const [i, [code, name]] of impacts.entries()) {
@@ -186,9 +187,9 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
 
   const rmodel = await one(db, `SELECT id FROM risk_model WHERE status = 'active' LIMIT 1`, []);
   const a24 = await one(db, `INSERT INTO risk_analysis (tenant_id, legal_entity_id, name, period_start, period_end, risk_model_id, status, frozen, approved_by, approved_at)
-    VALUES ($1,$2,'Risikoanalyse 2024','2024-01-01','2024-12-31',$3,'approved',true,$4,'2024-12-15') RETURNING id`, [T, netz.id, rmodel.id, ciso]);
+    VALUES ($1,$2,'Bewertung 2024','2024-01-01','2024-12-31',$3,'approved',true,$4,'2024-12-15') RETURNING id`, [T, netz.id, rmodel.id, ciso]);
   const a26 = await one(db, `INSERT INTO risk_analysis (tenant_id, legal_entity_id, name, period_start, period_end, risk_model_id, status)
-    VALUES ($1,$2,'Risikoanalyse 2026','2026-01-01','2026-12-31',$3,'in_progress') RETURNING id`, [T, netz.id, rmodel.id]);
+    VALUES ($1,$2,'Bewertung 2026','2026-01-01','2026-12-31',$3,'in_progress') RETURNING id`, [T, netz.id, rmodel.id]);
 
   const tpl = await one(db, `SELECT id FROM scenario_template WHERE name LIKE 'Ransomware%'`, []);
   const risk = await one(db, `INSERT INTO risk (tenant_id, legal_entity_id, ref_code, title, scenario_template_id, scenario_text, risk_owner_id, status, treatment_option) VALUES ($1,$2,$3,$4,$5,$6,$7,'assessed','mitigate') RETURNING id`,
@@ -200,13 +201,13 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
   }
   await db.query(`INSERT INTO risk_control (tenant_id, risk_id, control_id, effect, expected_reduction) VALUES ($1,$2,$3,'likelihood',1),($1,$2,$4,'impact',1),($1,$2,$5,'likelihood',1)`, [T, risk.id, cMfa, cBak, cAw]);
 
-  const L = async (v: number) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.likelihood_scale_id AND sl.value = $1 WHERE m.status='active'`, [v])).id;
-  const I = async (v: number) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.impact_scale_id AND sl.value = $1 WHERE m.status='active'`, [v])).id;
+  const L = async (v: number, mid = rmodel.id) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.likelihood_scale_id AND sl.value = $1 WHERE m.id = $2`, [v, mid])).id;
+  const I = async (v: number, mid = rmodel.id) => (await one(db, `SELECT sl.id FROM risk_model m JOIN scale_level sl ON sl.scale_id = m.impact_scale_id AND sl.value = $1 WHERE m.id = $2`, [v, mid])).id;
   const assess = async (analysis: string, type: string, l: number, i: number, level: string, why: string, at: string) =>
     (await one(db, `INSERT INTO risk_assessment (tenant_id, risk_id, risk_analysis_id, type, likelihood_level_id, impact_level_id, score, risk_level, rationale, assessed_by, assessed_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [T, risk.id, analysis, type, await L(l), await I(i), l * i, level, why, ciso, at])).id as string;
-  await assess(a24.id, 'gross', 3, 4, 'sehr hoch', 'Risikoanalyse 2024', '2024-11-20');
-  await assess(a24.id, 'net', 3, 3, 'hoch', 'Risikoanalyse 2024', '2024-11-20');
+  await assess(a24.id, 'gross', 3, 4, 'sehr hoch', 'Bewertung 2024', '2024-11-20');
+  await assess(a24.id, 'net', 3, 3, 'hoch', 'Bewertung 2024', '2024-11-20');
   const g26 = await assess(a26.id, 'gross', 4, 4, 'sehr hoch', 'Bedrohungslage verschärft (Angriffe auf Energieversorger)', new Date().toISOString());
   const imp = async (code: string, v: number, d: string) => db.query(
     `INSERT INTO risk_impact (tenant_id, risk_assessment_id, impact_category_id, level_id, description) VALUES ($1,$2,(SELECT id FROM impact_category WHERE code = $3),$4,$5)`, [T, g26, code, await I(v), d]);
@@ -220,6 +221,18 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
     [T, netz.id, await nextRef(db, T, 'MSN'), cio]);
   await db.query(`INSERT INTO risk_measure (tenant_id, risk_id, measure_id) VALUES ($1,$2,$3)`, [T, risk.id, m.id]);
   await db.query(`INSERT INTO control_measure (tenant_id, control_id, measure_id) VALUES ($1,$2,$3)`, [T, cMfa, m.id]);
+
+  // Zweite, fachspezifische Risikoanalyse mit eigenem Modell 5x5 (Projekt)
+  const m55 = await createSizedModel(db, T, { name: 'Projektrisiken 5×5', size: '5x5', status: 'active', description: 'Feineres Modell für Projekte und Produkte' });
+  const pv = await one(db, `INSERT INTO risk_view (tenant_id, name, kind, description, legal_entity_id, risk_model_id, owner_id) VALUES ($1,'Projekt Smart-Meter-Rollout','project',$2,$3,$4,$5) RETURNING id`,
+    [T, 'Risiken des Rollouts von 60 000 Smart Metern bis 2027', netz.id, m55, ciso]);
+  const pa = await one(db, `INSERT INTO risk_analysis (tenant_id, legal_entity_id, risk_view_id, name, period_start, period_end, risk_model_id, status)
+    VALUES ($1,$2,$3,'Bewertung 2026','2026-01-01','2026-12-31',$4,'in_progress') RETURNING id`, [T, netz.id, pv.id, m55]);
+  const pr = await one(db, `INSERT INTO risk (tenant_id, legal_entity_id, risk_view_id, ref_code, title, scenario_text, risk_owner_id, status, treatment_option) VALUES ($1,$2,$3,$4,$5,$6,$7,'assessed','mitigate') RETURNING id`,
+    [T, netz.id, pv.id, await nextRef(db, T, 'RSK'), 'Manipulierte Firmware auf Smart Metern',
+      'Ein Lieferant liefert Smart Meter mit manipulierter oder verwundbarer Firmware. Angreifer könnten Messwerte verfälschen oder Geräte aus der Ferne abschalten.', ciso]);
+  await db.query(`INSERT INTO risk_assessment (tenant_id, risk_id, risk_analysis_id, type, likelihood_level_id, impact_level_id, score, risk_level, rationale, assessed_by, assessed_at)
+    VALUES ($1,$2,$3,'gross',$4,$5,15,'hoch','Lieferkette nur teilweise geprüft',$6, now())`, [T, pr.id, pa.id, await L(3, m55), await I(5, m55), ciso]);
 }
 
 export interface NewTenantOptions {
@@ -329,6 +342,7 @@ export async function createTenant(name: string, adminIdentityId: string, opt: N
       Object.assign(copied, await copyTenantContent(db, src, T, { masterData: false, catalogVersionIds: catalogs, controls: !!opt.copyControls }));
     }
     await ensureDefaultHazardCatalog(db, T);
+    await ensureDefaultRiskView(db, T, main.name);
     if (opt.demo) await seedDemo(db, T, holding, userId);
     return { tenantId: T, userId, copied };
   });

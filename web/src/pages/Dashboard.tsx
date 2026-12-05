@@ -1,50 +1,21 @@
-import { Card, Grid, Group, SimpleGrid, Stack, Table, Text, Title, Tooltip, Badge, Paper } from '@mantine/core';
+import { useState } from 'react';
+import { Badge, Card, Grid, Group, SimpleGrid, Stack, Table, Text, Title, Paper } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
 import { useApp } from '../ctx';
 import { LevelBadge } from '../components/Badges';
 import { formatDate } from '../components/fields';
+import { Heatmap, RiskViewSelect } from '../components/RiskMatrix';
 
-export function Heatmap({ model, risks, onClick }: { model: any; risks: any[]; onClick?: (id: string) => void }) {
-  const L = [...model.likelihood].reverse();
-  const I = model.impact;
-  const colors: Record<string, string> = Object.fromEntries((model.levels ?? []).map((x: any) => [x.label, x.color]));
-  const colorFor = (l: number, i: number) => colors[model.matrix?.[`${l},${i}`]] ?? '#dee2e6';
-  return (
-    <Table withTableBorder withColumnBorders style={{ tableLayout: 'fixed' }}>
-      <Table.Tbody>
-        {L.map((l: any) => (
-          <Table.Tr key={l.value}>
-            <Table.Td w={110}><Text size="xs" fw={600}>{l.value} {l.label}</Text></Table.Td>
-            {I.map((i: any) => {
-              const here = risks.filter((r) => r.likelihood === l.value && r.impact === i.value);
-              return (
-                <Table.Td key={i.value} style={{ background: colorFor(l.value, i.value), opacity: here.length ? 1 : 0.35, height: 56, verticalAlign: 'top' }}>
-                  <Group gap={4}>
-                    {here.map((r) => (
-                      <Tooltip key={r.id} label={r.title}>
-                        <Badge size="sm" color="dark" variant="filled" style={{ cursor: 'pointer' }} onClick={() => onClick?.(r.id)}>{r.ref_code}</Badge>
-                      </Tooltip>
-                    ))}
-                  </Group>
-                </Table.Td>
-              );
-            })}
-          </Table.Tr>
-        ))}
-        <Table.Tr>
-          <Table.Td><Text size="xs" c="dimmed">W ↑ / A →</Text></Table.Td>
-          {I.map((i: any) => <Table.Td key={i.value}><Text size="xs" fw={600} ta="center">{i.value} {i.label}</Text></Table.Td>)}
-        </Table.Tr>
-      </Table.Tbody>
-    </Table>
-  );
-}
+export { Heatmap };
 
 export function Dashboard() {
   const { leQuery } = useApp();
   const nav = useNavigate();
-  const { data } = useApi<any>(`/api/dashboard${leQuery}`);
+  // Startseite zeigt die Standard-Risikoanalyse; umschaltbar auf jede andere
+  const [viewId, setViewId] = useState<string | null>(null);
+  const sep = leQuery ? '&' : '?';
+  const { data } = useApi<any>(`/api/dashboard${leQuery}${viewId ? `${sep}view=${viewId}` : ''}`);
   if (!data) return null;
   const c = data.counts;
   const years = [...new Set(data.trend.map((t: any) => t.year))] as number[];
@@ -57,10 +28,13 @@ export function Dashboard() {
   );
   return (
     <Stack>
-      <Title order={2}>Übersicht</Title>
+      <Group justify="space-between">
+        <Title order={2}>Übersicht</Title>
+        <RiskViewSelect value={viewId ?? data.view?.id ?? null} onChange={setViewId} />
+      </Group>
       <SimpleGrid cols={{ base: 2, md: 6 }}>
         {kpi('Schutzobjekte', c.assets, undefined, '/schutzobjekte')}
-        {kpi('Risiken', c.risks, undefined, '/risiken')}
+        {kpi('Risiken', c.risks, undefined, `/risiken${data.view ? `?sicht=${data.view.id}` : ''}`)}
         {kpi('Nicht bewertet', c.unassessed_risks, c.unassessed_risks ? 'orange' : undefined, '/risiken')}
         {kpi('Controls', c.controls, undefined, '/controls')}
         {kpi('Offene Massnahmen', c.open_measures, undefined, '/massnahmen')}
@@ -69,9 +43,12 @@ export function Dashboard() {
       <Grid>
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <Paper withBorder p="md">
-            <Title order={4} mb="xs">Risikolage (netto, sonst brutto)</Title>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Risikolage {data.view?.name ? `«${data.view.name}»` : ''}</Title>
+              <Group gap={4}>{data.view?.is_default && <Badge variant="light">Standard</Badge>}<Text size="xs" c="dimmed">netto, sonst brutto</Text></Group>
+            </Group>
             <Heatmap model={data.model} risks={data.risks} onClick={(id) => nav(`/risiken/${id}`)} />
-            {data.model.appetite && <Text size="xs" c="dimmed" mt="xs">Risikoappetit: Score bis {data.model.appetite}</Text>}
+            {data.otherModel > 0 && <Text size="xs" c="orange" mt={4}>{data.otherModel} Risiken sind nach einer anderen Modellversion bewertet und hier nicht eingezeichnet.</Text>}
           </Paper>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 5 }}>
