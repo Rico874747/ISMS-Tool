@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { requireAuth, requireWrite, tx } from '../auth.js';
 import { levelColor } from './risks.js';
+import { applyRules, ruleSuggestions } from './controls-catalog.js';
 
 export async function assetRoutes(app: FastifyInstance) {
   // Liste mit wirksamem Schutzbedarf je Dimension (Sicht v_asset_protection_need, Maximumprinzip)
@@ -60,7 +61,8 @@ export async function assetRoutes(app: FastifyInstance) {
              WHERE a.risk_id = r.id AND a.type = 'net' ORDER BY an.period_start DESC NULLS LAST LIMIT 1) x) AS net
         FROM risk_asset ra JOIN risk r ON r.id = ra.risk_id WHERE ra.asset_id = $1 AND r.archived_at IS NULL ORDER BY r.ref_code`, [id])).rows;
       for (const r of risks) if (r.net) r.net.level_color = levelColor(r.net.level_label);
-      const controls = (await db.query(`SELECT ci.*, c.name, c.ref_code, u.display_name AS responsible_name,
+      const controls = (await db.query(`SELECT ci.*, c.name, c.ref_code, c.origin AS control_origin, u.display_name AS responsible_name,
+          (SELECT string_agg(q.code, ', ' ORDER BY q.sort_order) FROM control_requirement cr JOIN requirement q ON q.id = cr.requirement_id WHERE cr.control_id = c.id) AS requirement_codes,
           (SELECT string_agg(ac.text, E'\n') FROM acceptance_criterion ac WHERE ac.control_id = c.id) AS acceptance_criteria
         FROM control_implementation ci JOIN control c ON c.id = ci.control_id LEFT JOIN app_user u ON u.id = ci.responsible_id
         WHERE ci.asset_id = $1 AND c.archived_at IS NULL ORDER BY c.ref_code`, [id])).rows;
@@ -75,7 +77,8 @@ export async function assetRoutes(app: FastifyInstance) {
          WHERE c.archived_at IS NULL ORDER BY c.ref_code`, [id])).rows;
       const measures = (await db.query(`SELECT DISTINCT m.* FROM risk_asset ra JOIN risk_measure rm ON rm.risk_id = ra.risk_id JOIN measure m ON m.id = rm.measure_id
         WHERE ra.asset_id = $1 AND m.archived_at IS NULL ORDER BY m.ref_code`, [id])).rows;
-      return { asset, fields, classification, outgoing, incoming, risks, controls, inheritedControls, measures };
+      const suggestions = await ruleSuggestions(db, id);
+      return { asset, fields, classification, outgoing, incoming, risks, controls, inheritedControls, measures, suggestions };
     });
   });
 
@@ -100,6 +103,8 @@ export async function assetRoutes(app: FastifyInstance) {
         ON CONFLICT (asset_id, dimension_id) DO UPDATE SET own_level_id = EXCLUDED.own_level_id, adjustment = EXCLUDED.adjustment,
           adjusted_level_id = EXCLUDED.adjusted_level_id, adjustment_reason = EXCLUDED.adjustment_reason, assessed_at = now()`,
         [id, b.dimension_id, own, adjustment, adjustment === 'none' ? null : await level(b.adjusted_value), adjustment === 'none' ? null : b.adjustment_reason]);
+      // Schutzbedarf fliesst weiter: Pflicht-Regeln mit Mindest-Schutzbedarf neu pruefen
+      await applyRules(db);
       return { ok: true };
     });
   });

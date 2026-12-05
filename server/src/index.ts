@@ -11,6 +11,7 @@ import { crudRoutes } from './crud.js';
 import { riskRoutes } from './routes/risks.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
+import { controlCatalogRoutes } from './routes/controls-catalog.js';
 import { aiRoutes } from './ai/routes.js';
 import { pool } from './db.js';
 
@@ -45,6 +46,7 @@ async function main() {
   await app.register(riskRoutes);
   await app.register(assetRoutes);
   await app.register(catalogRoutes);
+  await app.register(controlCatalogRoutes);
   await app.register(aiRoutes);
 
   if (fs.existsSync(config.webDist)) {

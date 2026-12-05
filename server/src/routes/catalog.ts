@@ -84,12 +84,13 @@ export async function catalogRoutes(app: FastifyInstance) {
                coalesce((SELECT json_agg(json_build_object('code', d.org_role_code, 'name', r.name, 'raci', d.raci_type) ORDER BY d.org_role_code)
                   FROM requirement_role_default d LEFT JOIN org_role r ON r.code = d.org_role_code WHERE d.requirement_id = q.id), '[]') AS roles,
                e.applicable, CASE WHEN e.applicable = false THEN e.justification_exclusion ELSE e.justification_inclusion END AS justification,
-               v.derived_status,
-               coalesce((SELECT json_agg(json_build_object('id', c.id, 'ref_code', c.ref_code, 'name', c.name, 'status', c.implementation_status, 'coverage', cr.coverage) ORDER BY c.ref_code)
+               v.derived_status, cov.assets AS coverage_assets, cov.avg_fulfillment AS coverage_avg, cov.assets_not_applicable AS coverage_na,
+               coalesce((SELECT json_agg(json_build_object('id', c.id, 'ref_code', c.ref_code, 'name', c.name, 'status', c.implementation_status, 'coverage', cr.coverage, 'origin', c.origin) ORDER BY c.ref_code)
                   FROM control_requirement cr JOIN control c ON c.id = cr.control_id AND c.archived_at IS NULL WHERE cr.requirement_id = q.id), '[]') AS controls
           FROM requirement q ${TEXT_JOIN}
           LEFT JOIN soa_entry e ON e.requirement_id = q.id AND e.soa_document_id = $2
           LEFT JOIN v_soa_status v ON v.requirement_id = q.id AND v.soa_document_id = $2
+          LEFT JOIN v_requirement_coverage cov ON cov.requirement_id = q.id
          WHERE q.framework_version_id = $1 ORDER BY q.sort_order`, [id, doc?.id ?? null])).rows;
       // Umsetzungsstand auch fuer Anforderungen ohne SoA-Eintrag ableiten (wie Sicht v_soa_status)
       for (const r of rows) {
@@ -155,23 +156,6 @@ export async function catalogRoutes(app: FastifyInstance) {
     return reply.send(Buffer.from(await wb.xlsx.writeBuffer()));
   });
 
-  // Fuer jede Anforderung ohne Zuordnung ein eigenes Control anlegen und mappen
-  app.post('/api/frameworks/:id/generate-controls', { preHandler: [requireAuth, requireWrite] }, async (req) => {
-    const { id } = req.params as { id: string };
-    return tx(req, async (db) => {
-      const reqs = (await db.query(`SELECT q.id, q.code, t.title, t.text,
-          (SELECT lower(value) FROM requirement_attribute a WHERE a.requirement_id = q.id AND a.dimension = 'Control type' ORDER BY value LIMIT 1) AS ctype
-        FROM requirement q ${TEXT_JOIN} WHERE q.framework_version_id = $1 AND q.level = 'control'
-          AND NOT EXISTS (SELECT 1 FROM control_requirement cr WHERE cr.requirement_id = q.id) ORDER BY q.sort_order`, [id])).rows;
-      for (const q of reqs) {
-        const c = (await db.query(`INSERT INTO control (tenant_id, ref_code, name, description, control_type, implementation_status) VALUES (current_tenant(),$1,$2,$3,$4,'planned') RETURNING id`,
-          [await nextRef(db, req.session!.tenantId, 'CTL'), `${q.code} ${q.title}`, q.text, CONTROL_TYPE[q.ctype] ?? null])).rows[0];
-        await db.query(`INSERT INTO control_requirement (tenant_id, control_id, requirement_id, coverage) VALUES (current_tenant(),$1,$2,'full')`, [c.id, q.id]);
-      }
-      return { created: reqs.length };
-    });
-  });
-
   app.get('/api/requirements', { preHandler: requireAuth }, async (req) => {
     const { q } = req.query as { q?: string };
     return tx(req, async (db) => (await db.query(`
@@ -207,7 +191,9 @@ export async function catalogRoutes(app: FastifyInstance) {
       const risks = (await db.query(`SELECT rc.*, rc.expected_reduction::float AS reduction, r.ref_code, r.title FROM risk_control rc JOIN risk r ON r.id = rc.risk_id
         WHERE rc.control_id = $1 AND r.archived_at IS NULL ORDER BY r.ref_code`, [id])).rows;
       const measures = (await db.query(`SELECT m.* FROM control_measure cm JOIN measure m ON m.id = cm.measure_id WHERE cm.control_id = $1 AND m.archived_at IS NULL ORDER BY m.ref_code`, [id])).rows;
-      return { control, requirements, criteria, implementations, risks, measures };
+      const rules = (await db.query(`SELECT r.*, g.name AS group_name, k.name AS class_name FROM control_applicability_rule r
+        JOIN asset_group g ON g.id = r.asset_group_id LEFT JOIN asset_class k ON k.id = r.asset_class_id WHERE r.control_id = $1 ORDER BY g.sort_order`, [id])).rows;
+      return { control, requirements, criteria, implementations, risks, measures, rules };
     });
   });
 
@@ -218,7 +204,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     return tx(req, async (db) => {
       let n = 0;
       for (const a of asset_ids ?? []) {
-        const r = await db.query(`INSERT INTO control_implementation (tenant_id, control_id, asset_id, status) VALUES (current_tenant(),$1,$2,'planned') ON CONFLICT DO NOTHING`, [id, a]);
+        const r = await db.query(`INSERT INTO control_implementation (tenant_id, control_id, asset_id, status, origin) VALUES (current_tenant(),$1,$2,'planned','manual') ON CONFLICT DO NOTHING`, [id, a]);
         n += r.rowCount ?? 0;
       }
       return { created: n };

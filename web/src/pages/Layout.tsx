@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { AppShell, Burger, Group, NavLink, Select, Text, Menu, Button, ScrollArea, Badge } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { IconDashboard, IconBox, IconAlertTriangle, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers } from '@tabler/icons-react';
+import { IconDashboard, IconBox, IconAlertTriangle, IconShieldCheck, IconBook, IconChecklist, IconSettings, IconUser, IconLogout, IconUsers, IconGridDots, IconBuilding } from '@tabler/icons-react';
+import { label } from '../defs';
 import { useApp } from '../ctx';
 import { post, run } from '../api';
 import { useRef } from '../components/fields';
@@ -12,10 +13,14 @@ const NAV = [
   { to: '/schutzobjekte', label: 'Schutzobjekte', icon: IconBox },
   { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
   { to: '/controls', label: 'Controls', icon: IconShieldCheck },
+  { to: '/umsetzung', label: 'Umsetzungsmatrix', icon: IconGridDots },
   { to: '/massnahmen', label: 'Massnahmen', icon: IconChecklist },
   { to: '/kataloge', label: 'Kataloge und SoA', icon: IconBook },
   { to: '/stammdaten', label: 'Stammdaten', icon: IconSettings },
 ];
+
+const TENANT_GROUPS: [string, string][] = [['customer', 'Kunden'], ['consulting', 'Beratungsmandate'], ['template', 'Vorlagen'], ['demo', 'Demo']];
+const TYPE_COLOR: Record<string, string> = { consulting: 'orange', template: 'grape', demo: 'gray' };
 
 export function Layout({ children }: { children: ReactNode }) {
   const [opened, { toggle }] = useDisclosure();
@@ -37,16 +42,14 @@ export function Layout({ children }: { children: ReactNode }) {
           <Group>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
             <Text fw={700} c="indigo">ISMS-Tool</Text>
-            <Badge variant="light" color="gray">Prototyp</Badge>
+            {me && <Select size="xs" w={250} leftSection={<IconBuilding size={14} />} aria-label="Mandant" searchable={me.tenants.length > 6}
+              data={TENANT_GROUPS.map(([type, groupLabel]) => ({ group: groupLabel, items: me.tenants.filter((t) => t.type === type).map((t) => ({ value: t.id, label: t.name })) })).filter((g) => g.items.length)}
+              value={me.tenantId} onChange={(v) => v && v !== me.tenantId && switchTenant(v)} allowDeselect={false} />}
+            {tenant && tenant.type !== 'customer' && <Badge variant="light" color={TYPE_COLOR[tenant.type] ?? 'gray'}>{label('tenant_type', tenant.type)}</Badge>}
           </Group>
           <Group>
             <Select size="xs" w={260} placeholder="Alle Gesellschaften (konsolidiert)" clearable
               data={entities.map((e) => ({ value: e.id, label: e.name }))} value={le} onChange={setLe} />
-            {me && me.tenants.length > 1 && (
-              <Select size="xs" w={200} data={me.tenants.map((t) => ({ value: t.id, label: t.name }))} value={me.tenantId}
-                onChange={(v) => v && v !== me.tenantId && switchTenant(v)} allowDeselect={false} />
-            )}
-            {me && me.tenants.length <= 1 && <Text size="sm" c="dimmed">{tenant?.name}</Text>}
             <Menu>
               <Menu.Target><Button variant="subtle" size="xs" leftSection={<IconUser size={14} />}>{me?.user.display_name}</Button></Menu.Target>
               <Menu.Dropdown>

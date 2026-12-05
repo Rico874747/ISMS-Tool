@@ -38,7 +38,7 @@ export function Controls() {
                 <Table.Td>{c.risk_count}</Table.Td>
               </Table.Tr>
             ))}
-            {!rows.length && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" size="sm">Keine Controls. Tipp: Katalog importieren und unter «Kataloge und SoA» Controls automatisch anlegen.</Text></Table.Td></Table.Tr>}
+            {!rows.length && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" size="sm">Keine Controls. Tipp: Katalog importieren und unter «Kataloge und SoA» mit «Als Controls übernehmen» anlegen.</Text></Table.Td></Table.Tr>}
           </Table.Tbody>
         </Table>
       </Paper>

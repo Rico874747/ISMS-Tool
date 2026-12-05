@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ActionIcon, Anchor, Button, Grid, Group, MultiSelect, NumberInput, Paper, Select, Stack, Table, Text, Title, Spoiler } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Grid, Group, MultiSelect, NumberInput, Paper, Select, Stack, Table, Text, Title, Spoiler } from '@mantine/core';
 import { IconArrowLeft, IconEdit, IconTrash } from '@tabler/icons-react';
 import { useApi, put, post, del, run } from '../api';
 import { useApp } from '../ctx';
@@ -22,7 +22,7 @@ export function ControlDetail() {
   const [rollout, setRollout] = useState<string[]>([]);
   if (!data) return null;
   const c = data.control;
-  const avg = data.implementations.length ? Math.round(data.implementations.reduce((s: number, i: any) => s + i.fulfillment_pct, 0) / data.implementations.length) : null;
+  const avg = data.implementations.length ? Math.round(data.implementations.reduce((s: number, i: any) => s + (i.fulfillment_pct ?? 0), 0) / data.implementations.length) : null;
   const notYet = assets.filter((a) => !data.implementations.some((i: any) => i.asset_id === a.id));
   const archive = () => window.confirm('Control archivieren?') && run(() => del(`/api/e/control/${id}`), () => nav('/controls'), 'Archiviert');
   return (
@@ -32,14 +32,21 @@ export function ControlDetail() {
           <ActionIcon variant="subtle" onClick={() => nav('/controls')}><IconArrowLeft /></ActionIcon>
           <div><Text size="sm" c="dimmed" ff="monospace">{c.ref_code} · {[label('control_type', c.control_type), label('control_nature', c.nature)].filter(Boolean).join(', ')}</Text><Title order={2}>{c.name}</Title></div>
           <StatusBadge status={c.implementation_status} />
+          <Badge variant="outline" color={c.origin === 'catalog' ? 'indigo' : 'gray'}>{c.origin === 'catalog' ? 'aus Katalog' : label('control_origin', c.origin)}</Badge>
         </Group>
         {canWrite && <Group><Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Bearbeiten</Button><Button variant="subtle" color="red" onClick={archive}>Archivieren</Button></Group>}
       </Group>
       {c.description && <Text style={{ whiteSpace: 'pre-wrap' }}>{c.description}</Text>}
+      {c.custom_fields?.responsible_roles?.length > 0 && <Text size="sm"><b>Durchführung (R):</b> {c.custom_fields.responsible_roles.map((r: any) => r.name ?? r.code).join(', ')}</Text>}
       <Grid>
         <Grid.Col span={12}>
           <CrudPage entity="acceptance_criterion" query={`?control_id=${id}`} fixed={{ control_id: id }} fields={F.criterion} title="Akzeptanzkriterien"
             description="Wann gilt das Control an einem Schutzobjekt als ausreichend umgesetzt? Optional abhängig von Klasse oder Schutzbedarf." />
+        </Grid.Col>
+        <Grid.Col span={12}>
+          <CrudPage entity="control_applicability_rule" query={`?control_id=${id}`} fixed={{ control_id: id, mode: 'suggest' }} fields={F.rule} title="Anwendbarkeitsregeln"
+            description="Für welche Schutzobjekte gilt dieses Control? «Pflicht» ordnet automatisch zu, auch später erfasste Schutzobjekte. «Vorschlag» erscheint am Schutzobjekt zur Entscheidung."
+            onChange={reload} />
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <Paper withBorder p="md">
@@ -49,7 +56,7 @@ export function ControlDetail() {
               <Table.Tbody>
                 {data.implementations.map((i: any) => (
                   <Table.Tr key={i.id}>
-                    <Table.Td><Anchor size="sm" onClick={() => nav(`/schutzobjekte/${i.asset_id}`)}>{i.asset_ref} {i.asset_name}</Anchor><Text size="xs" c="dimmed">{i.group_name}</Text></Table.Td>
+                    <Table.Td><Anchor size="sm" onClick={() => nav(`/schutzobjekte/${i.asset_id}`)}>{i.asset_ref} {i.asset_name}</Anchor><Text size="xs" c="dimmed">{i.group_name} · {label('impl_origin', i.origin)}</Text></Table.Td>
                     <Table.Td w={150}><Select size="xs" disabled={!canWrite} data={O.control_status} value={i.status} onChange={(v) => run(() => put(`/api/e/control_implementation/${i.id}`, { status: v }), reload)} /></Table.Td>
                     <Table.Td w={110}><NumberInput size="xs" min={0} max={100} step={10} disabled={!canWrite} defaultValue={i.fulfillment_pct} onBlur={(e) => run(() => put(`/api/e/control_implementation/${i.id}`, { fulfillment_pct: Number(e.currentTarget.value) || 0 }), reload)} /></Table.Td>
                     <Table.Td w={40}>{canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/e/control_implementation/${i.id}`), reload)}><IconTrash size={14} /></ActionIcon>}</Table.Td>

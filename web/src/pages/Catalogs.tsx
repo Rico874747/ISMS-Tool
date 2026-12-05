@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, FileInput, Group, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title, List } from '@mantine/core';
-import { IconDownload, IconUpload, IconWand } from '@tabler/icons-react';
+import { Alert, Anchor, Badge, Button, Checkbox, FileInput, Group, Modal, MultiSelect, Paper, Progress, Radio, Select, Stack, Switch, Table, Text, TextInput, Title, List, Tooltip } from '@mantine/core';
+import { IconDownload, IconGridDots, IconUpload, IconWand } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { api, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
@@ -21,8 +21,7 @@ export function Catalogs() {
   const leName = les.find((x) => x.id === soa.data?.legalEntityId)?.name;
   const controlsTotal = rows.filter((r) => r.is_control).length;
   const mapped = rows.filter((r) => r.is_control && r.controls.length).length;
-  const generate = () => window.confirm('Für jede Anforderung ohne zugeordnetes Control ein eigenes Control anlegen?') &&
-    run(async () => { const r = await post(`/api/frameworks/${fw}/generate-controls`); return r; }, () => { invalidateRefs('control'); soa.reload(); }, 'Controls angelegt');
+  const [adopting, setAdopting] = useState(false);
   const setSoa = (r: any, patch: any) => run(() => put('/api/soa', { framework_version_id: fw, requirement_id: r.id, legal_entity_id: le ?? soa.data?.legalEntityId, applicable: r.applicable ?? true, justification: r.justification, ...patch }), soa.reload);
   return (
     <Stack>
@@ -44,12 +43,13 @@ export function Catalogs() {
               {leName && <Badge variant="outline">SoA für {leName}{soa.data?.document ? `, Version ${soa.data.document.version_no} (${soa.data.document.status === 'approved' ? 'genehmigt' : 'Entwurf'})` : ''}</Badge>}
             </Group>
             <Group>
-              {canWrite && <Button variant="light" leftSection={<IconWand size={16} />} onClick={generate}>Fehlende Controls anlegen</Button>}
+              {canWrite && <Button variant="light" leftSection={<IconWand size={16} />} onClick={() => setAdopting(true)}>Als Controls übernehmen</Button>}
+              <Button variant="default" leftSection={<IconGridDots size={16} />} onClick={() => nav(`/umsetzung?fw=${fw}`)}>Umsetzungsmatrix</Button>
               <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href={`/api/frameworks/${fw}/soa.xlsx${leQuery}`}>SoA als Excel</Button>
             </Group>
           </Group>
           <Table striped>
-            <Table.Thead><Table.Tr><Table.Th>Code</Table.Th><Table.Th>Anforderung</Table.Th><Table.Th>Anwendbar</Table.Th><Table.Th>Begründung</Table.Th><Table.Th>Umsetzende Controls</Table.Th><Table.Th>Stand</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Code</Table.Th><Table.Th>Anforderung</Table.Th><Table.Th>Anwendbar</Table.Th><Table.Th>Begründung</Table.Th><Table.Th>Umsetzende Controls</Table.Th><Table.Th>Schutzobjekte</Table.Th><Table.Th>Stand</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {rows.map((r) => r.is_control ? (
                 <Table.Tr key={r.id}>
@@ -60,10 +60,13 @@ export function Catalogs() {
                     defaultValue={r.justification ?? ''} onBlur={(e) => e.currentTarget.value !== (r.justification ?? '') && setSoa(r, { justification: e.currentTarget.value })}
                     error={r.applicable === false && !r.justification} /></Table.Td>
                   <Table.Td>{r.controls.map((c: any) => <Group key={c.id} gap={4}><Anchor size="xs" onClick={() => nav(`/controls/${c.id}`)}>{c.ref_code} {c.name}</Anchor><StatusBadge status={c.status} /></Group>)}</Table.Td>
+                  <Table.Td w={120}>{r.coverage_assets > 0 ? <Tooltip label={`${r.coverage_assets} Schutzobjekt(e), Ø Erfüllungsgrad ${r.coverage_avg ?? 0} %${r.coverage_na ? `, ${r.coverage_na} nicht anwendbar` : ''}`}>
+                    <div><Progress value={r.coverage_avg ?? 0} size="sm" color={(r.coverage_avg ?? 0) >= 80 ? 'green' : (r.coverage_avg ?? 0) >= 40 ? 'yellow' : 'red'} /><Text size="xs" c="dimmed">{r.coverage_assets} · Ø {r.coverage_avg ?? 0} %</Text></div></Tooltip>
+                    : <Text size="xs" c="dimmed">–</Text>}</Table.Td>
                   <Table.Td w={140} style={{ whiteSpace: "nowrap" }}><StatusBadge status={r.derived_status} /></Table.Td>
                 </Table.Tr>
               ) : (
-                <Table.Tr key={r.id}><Table.Td colSpan={6} bg="gray.1"><Text size="sm" fw={700}>{r.code} {r.title}</Text></Table.Td></Table.Tr>
+                <Table.Tr key={r.id}><Table.Td colSpan={7} bg="gray.1"><Text size="sm" fw={700}>{r.code} {r.title}</Text></Table.Td></Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
@@ -82,6 +85,7 @@ export function Catalogs() {
           <Text size="xs" c="dimmed">Priorität {detail.priority ?? '–'} · Muss: {detail.mandatory ? 'ja' : 'nein'} · Key Control: {detail.is_key_control ? 'ja' : 'nein'}</Text>
         </Stack>}
       </Modal>
+      {adopting && <AdoptModal fw={fw!} rows={rows} onClose={() => setAdopting(false)} onDone={() => { setAdopting(false); invalidateRefs('control'); soa.reload(); }} />}
       <ImportModal opened={importing} onClose={() => setImporting(false)} frameworks={fws.data ?? []} onDone={(id) => { fws.reload(); setFw(id); soa.reload(); }} />
     </Stack>
   );
@@ -132,6 +136,52 @@ function ImportModal({ opened, onClose, frameworks, onDone }: { opened: boolean;
           <Button variant="default" disabled={!file} loading={busy} onClick={() => send(true)}>Probelauf</Button>
           <Button disabled={!file || !preview || preview.stats.total === 0 || (target === 'neu' && !name)} loading={busy} onClick={() => send(false)}>Importieren</Button>
         </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+/** Anforderungen 1:1 als Controls übernehmen: alle oder Auswahl nach Kapitel, Attribut oder Rolle; Standardregeln je Kapitel */
+function AdoptModal({ fw, rows, onClose, onDone }: { fw: string; rows: any[]; onClose: () => void; onDone: () => void }) {
+  const [mode, setMode] = useState('all');
+  const [chapters, setChapters] = useState<string[]>([]);
+  const [attr, setAttr] = useState<string | null>(null);
+  const [role, setRole] = useState<string | null>(null);
+  const [rules, setRules] = useState(true);
+  const reqs = rows.filter((r) => r.is_control);
+  const chapterRows = rows.filter((r) => !r.is_control && !r.parent_id);
+  const attrOptions = [...new Set(reqs.flatMap((r) => Object.entries(r.attributes ?? {}).flatMap(([d, vs]: any) => vs.map((v: string) => `${d}|${v}`))))].sort()
+    .map((x) => ({ value: x, label: `${x.split('|')[0]}: #${x.split('|')[1]}` }));
+  const roleOptions = [...new Map<string, string>(reqs.flatMap((r) => (r.roles ?? []).map((x: any) => [String(x.code), String(x.name ?? x.code)] as [string, string]))).entries()]
+    .map(([value, lbl]) => ({ value, label: `${lbl} (${value})` })).sort((a, b) => a.label.localeCompare(b.label));
+  const selected = reqs.filter((r) => mode === 'all'
+    || (mode === 'chapter' && chapters.includes(String(r.code).split('.')[0]))
+    || (mode === 'attribute' && attr && (r.attributes?.[attr.split('|')[0]] ?? []).includes(attr.split('|')[1]))
+    || (mode === 'role' && role && (r.roles ?? []).some((x: any) => x.code === role)));
+  const fresh = selected.filter((r) => !r.controls.length).length;
+  const body = {
+    chapters: mode === 'chapter' ? chapters : undefined,
+    attribute: mode === 'attribute' && attr ? { dimension: attr.split('|')[0], value: attr.split('|')[1] } : undefined,
+    role: mode === 'role' ? role : undefined, default_rules: rules,
+  };
+  return (
+    <Modal opened onClose={onClose} title="Anforderungen als Controls übernehmen" size="lg">
+      <Stack>
+        <Text size="sm" c="dimmed">Jede gewählte Anforderung wird 1:1 ein Control: Titel und Massnahmentext, Kontrolltyp aus den Attributen, verantwortliche Rollen aus der Vorlage (D = Durchführung). Bestehende Controls bleiben unverändert.</Text>
+        <Radio.Group value={mode} onChange={setMode} label="Auswahl">
+          <Stack gap={6} mt={4}>
+            <Radio value="all" label="alle Anforderungen" />
+            <Radio value="chapter" label="nach Kapitel" />
+            {mode === 'chapter' && <MultiSelect ml="xl" data={chapterRows.map((c) => ({ value: String(c.code), label: `${c.code} ${c.title ?? ''}` }))} value={chapters} onChange={setChapters} placeholder="Kapitel wählen" />}
+            <Radio value="attribute" label="nach Attribut" disabled={!attrOptions.length} />
+            {mode === 'attribute' && <Select ml="xl" searchable data={attrOptions} value={attr} onChange={setAttr} placeholder="z.B. Operational capabilities: #Identity_and_access_management" />}
+            <Radio value="role" label="nach verantwortlicher Rolle" disabled={!roleOptions.length} />
+            {mode === 'role' && <Select ml="xl" searchable data={roleOptions} value={role} onChange={setRole} placeholder="Rolle wählen" />}
+          </Stack>
+        </Radio.Group>
+        <Checkbox checked={rules} onChange={(e) => setRules(e.currentTarget.checked)} label="Standardregeln anlegen (Vorschlag): Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen" />
+        <Alert color="indigo">{selected.length} Anforderungen gewählt, davon {fresh} ohne Control. Es werden {fresh} Controls neu angelegt.</Alert>
+        <Group justify="flex-end"><Button disabled={!fresh} onClick={() => run(() => post(`/api/frameworks/${fw}/adopt`, body), onDone, `${fresh} Controls angelegt`)}>Übernehmen</Button></Group>
       </Stack>
     </Modal>
   );

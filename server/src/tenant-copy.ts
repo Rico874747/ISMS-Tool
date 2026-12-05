@@ -1,0 +1,104 @@
+import type { Db } from './db.js';
+
+/**
+ * Kopiert Stammdaten (und auf Wunsch Kataloge und Controls) von einem Mandanten in einen anderen.
+ * Neue IDs werden vergeben, Fremdschluessel auf kopierte Tabellen umgeschrieben.
+ * Verweise auf Personen und Gesellschaften des Quellmandanten werden geleert.
+ * Laeuft mit Plattformrechten (withAdmin), weil zwei Mandanten beteiligt sind.
+ */
+
+type Row = Record<string, any>;
+
+/** Reihenfolge so, dass referenzierte Tabellen zuerst kommen. */
+const MASTER_DATA = [
+  'scale', 'scale_level', 'risk_model', 'impact_category', 'impact_level_definition',
+  'classification_scheme', 'classification_dimension', 'org_role',
+  'asset_group', 'asset_class', 'asset_field_definition', 'asset_relation_type',
+  'hazard', 'scenario_template',
+];
+const CATALOG = ['framework', 'framework_version', 'requirement', 'requirement_text', 'requirement_attribute', 'requirement_role_default'];
+const CONTROLS = ['control', 'control_requirement', 'acceptance_criterion', 'control_applicability_rule'];
+
+const COPYABLE = new Set([...MASTER_DATA, ...CATALOG, ...CONTROLS]);
+
+/** Verweise, die im Zielmandanten keinen Sinn ergeben (Personen, Gesellschaften). */
+const CLEAR_REFS = new Set(['app_user', 'legal_entity', 'person', 'org_unit', 'file_object', 'tenant']);
+
+export interface CopyOptions {
+  masterData: boolean;
+  catalogVersionIds: string[];
+  controls: boolean;
+}
+
+export async function copyTenantContent(db: Db, src: string, dst: string, opt: CopyOptions) {
+  const map = new Map<string, string>();
+  const tables = [...(opt.masterData ? MASTER_DATA : []), ...(opt.catalogVersionIds.length ? CATALOG : []), ...(opt.controls ? CONTROLS : [])];
+  const copySet = new Set(tables);
+  const counts: Record<string, number> = {};
+
+  for (const table of tables) {
+    const fks = (await db.query(
+      `SELECT a.attname AS col, rc.relname AS ref, a.attnotnull AS not_null
+         FROM pg_constraint c JOIN pg_class cl ON cl.oid = c.conrelid JOIN pg_class rc ON rc.oid = c.confrelid
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'f' AND cl.relname = $1 AND cl.relnamespace = 'isms'::regnamespace`, [table])).rows as { col: string; ref: string; not_null: boolean }[];
+    const colRows = (await db.query(
+      `SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'isms' AND table_name = $1 AND is_generated = 'NEVER' ORDER BY ordinal_position`, [table])).rows;
+    const cols = colRows.map((r) => r.column_name as string);
+    const jsonCols = new Set(colRows.filter((r) => r.data_type === 'json' || r.data_type === 'jsonb').map((r) => r.column_name as string));
+
+    const rows = await sourceRows(db, table, src, opt);
+    const selfRefs: { id: string; col: string; old: string }[] = [];
+    let n = 0;
+    rowLoop: for (const row of rows) {
+      const out: Row = { ...row, tenant_id: dst };
+      if ('id' in row) { const id = crypto.randomUUID(); map.set(row.id, id); out.id = id; }
+      for (const k of ['created_by', 'updated_by']) if (k in out) out[k] = null;
+      for (const fk of fks) {
+        const v = row[fk.col];
+        if (fk.col === 'tenant_id' || v == null) continue;
+        if (fk.ref === table) { out[fk.col] = null; selfRefs.push({ id: out.id, col: fk.col, old: v }); continue; }
+        if (copySet.has(fk.ref) || COPYABLE.has(fk.ref)) {
+          const m = map.get(v);
+          if (m) out[fk.col] = m;
+          else if (fk.not_null) continue rowLoop;   // Bezug wurde nicht mitkopiert
+          else out[fk.col] = null;
+        } else if (CLEAR_REFS.has(fk.ref)) {
+          if (fk.not_null) continue rowLoop;
+          out[fk.col] = null;
+        }
+      }
+      const c = cols.filter((k) => k in out);
+      await db.query(`INSERT INTO ${table} (${c.map((k) => `"${k}"`).join(',')}) VALUES (${c.map((_, i) => `$${i + 1}`).join(',')})`,
+        c.map((k) => (jsonCols.has(k) && out[k] != null ? JSON.stringify(out[k]) : out[k])));
+      n++;
+    }
+    for (const s of selfRefs) {
+      const m = map.get(s.old);
+      if (m) await db.query(`UPDATE ${table} SET "${s.col}" = $1 WHERE id = $2`, [m, s.id]);
+    }
+    counts[table] = n;
+  }
+
+  if (opt.controls) {
+    // Laufnummern weiterfuehren, damit neue Controls keine Nummern doppelt vergeben
+    await db.query(`INSERT INTO ref_counter (tenant_id, prefix, last) SELECT $2, prefix, last FROM ref_counter WHERE tenant_id = $1 AND prefix = 'CTL'
+      ON CONFLICT (tenant_id, prefix) DO UPDATE SET last = greatest(ref_counter.last, EXCLUDED.last)`, [src, dst]);
+  }
+  return counts;
+}
+
+async function sourceRows(db: Db, table: string, src: string, opt: CopyOptions): Promise<Row[]> {
+  const v = opt.catalogVersionIds;
+  const q = async (sql: string, p: unknown[] = [src]) => (await db.query(sql, p)).rows;
+  switch (table) {
+    case 'scale_level': return q(`SELECT * FROM scale_level WHERE tenant_id = $1 ORDER BY value`);
+    case 'framework': return q(`SELECT DISTINCT f.* FROM framework f JOIN framework_version fv ON fv.framework_id = f.id WHERE fv.id = ANY($2) AND f.tenant_id = $1`, [src, v]);
+    case 'framework_version': return q(`SELECT * FROM framework_version WHERE id = ANY($2) AND tenant_id = $1`, [src, v]);
+    case 'requirement': return q(`SELECT * FROM requirement WHERE framework_version_id = ANY($2) AND tenant_id = $1 ORDER BY sort_order`, [src, v]);
+    case 'requirement_text': case 'requirement_attribute': case 'requirement_role_default':
+      return q(`SELECT x.* FROM ${table} x JOIN requirement r ON r.id = x.requirement_id WHERE r.framework_version_id = ANY($2) AND r.tenant_id = $1`, [src, v]);
+    case 'control': return q(`SELECT * FROM control WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY ref_code`);
+    default: return q(`SELECT * FROM ${table} WHERE tenant_id = $1`);
+  }
+}

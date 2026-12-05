@@ -1,6 +1,7 @@
 import { withAdmin, withTenant, nextRef, type Db } from './db.js';
 import { hashPassword } from './auth.js';
 import { config } from './config.js';
+import { copyTenantContent } from './tenant-copy.js';
 
 type Row = Record<string, any>;
 const one = async (db: Db, sql: string, params: unknown[]): Promise<Row> => (await db.query(sql, params)).rows[0];
@@ -225,28 +226,89 @@ async function seedDemo(db: Db, T: string, holdingId: string, adminUserId: strin
   await db.query(`INSERT INTO control_measure (tenant_id, control_id, measure_id) VALUES ($1,$2,$3)`, [T, cMfa, m.id]);
 }
 
-/** Neuen Mandanten mit Stammdaten und erstem Benutzer anlegen. */
-export async function createTenant(name: string, admin: { email: string; displayName: string; passwordHash: string }, demo = false) {
+export interface NewTenantOptions {
+  type?: 'customer' | 'consulting' | 'demo' | 'template';
+  /** Stammdaten (Skalen, Risikomodell, Gruppen, Rollen ...) aus diesem Mandanten kopieren statt Standard */
+  templateTenantId?: string | null;
+  /** Kataloge, die mitkopiert werden (aus der Vorlage bzw. dem Quellmandanten) */
+  catalogSourceTenantId?: string | null;
+  catalogVersionIds?: string[];
+  /** Controls, Akzeptanzkriterien und Anwendbarkeitsregeln der Vorlage mitkopieren */
+  copyControls?: boolean;
+  licenseNote?: string | null;
+  /** Gesellschaften; die erste ist die Holding bzw. die einzige Gesellschaft */
+  legalEntities?: string[];
+  ownerIdentityId?: string | null;
+  demo?: boolean;
+}
+
+/** Login-Identitaet holen oder anlegen (eine je E-Mail, gilt fuer alle Mandanten). */
+export async function ensureIdentity(db: Db, email: string, displayName: string, passwordHash?: string | null) {
+  const e = email.toLowerCase().trim();
+  const found = await one(db, `SELECT id, password_hash FROM identity WHERE email = $1`, [e]);
+  if (found) {
+    if (passwordHash && !found.password_hash) await db.query(`UPDATE identity SET password_hash = $1 WHERE id = $2`, [passwordHash, found.id]);
+    return { id: found.id as string, created: false };
+  }
+  const r = await one(db, `INSERT INTO identity (email, display_name, password_hash) VALUES ($1,$2,$3) RETURNING id`, [e, displayName || e, passwordHash ?? null]);
+  return { id: r.id as string, created: true };
+}
+
+/** Identitaet in einen Mandanten aufnehmen: app_user, Mitgliedschaft, Systemrolle. */
+export async function addMember(db: Db, tenantId: string, identityId: string, role: string, invitedBy?: string | null) {
+  const i = await one(db, `SELECT email, display_name FROM identity WHERE id = $1`, [identityId]);
+  const u = await one(db, `INSERT INTO app_user (tenant_id, email, display_name, identity_id) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (tenant_id, email) DO UPDATE SET identity_id = EXCLUDED.identity_id, archived_at = NULL, active = true RETURNING id`,
+    [tenantId, i.email, i.display_name, identityId]);
+  await db.query(`INSERT INTO tenant_membership (identity_id, tenant_id, app_user_id, invited_by) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (identity_id, tenant_id) DO UPDATE SET app_user_id = EXCLUDED.app_user_id, valid_until = NULL`, [identityId, tenantId, u.id, invitedBy ?? null]);
+  await db.query(`DELETE FROM role_assignment WHERE user_id = $1`, [u.id]);
+  await db.query(`INSERT INTO role_assignment (tenant_id, user_id, role_id) VALUES ($1,$2,(SELECT id FROM role WHERE name = $3 AND tenant_id IS NULL))`, [tenantId, u.id, role]);
+  return u.id as string;
+}
+
+/** Neuen Mandanten anlegen: Standard-Stammdaten oder Kopie einer Vorlage, optional Kataloge (Lizenz vorausgesetzt). */
+export async function createTenant(name: string, adminIdentityId: string, opt: NewTenantOptions = {}) {
   const slug = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).slice(2, 6);
-  const t = await withAdmin(async (db) => (await db.query(`INSERT INTO tenant (name, slug) VALUES ($1,$2) RETURNING id`, [name, slug])).rows[0]);
-  const userId = await withTenant(t.id, async (db) => {
-    const u = await one(db, `INSERT INTO app_user (tenant_id, email, display_name) VALUES ($1,$2,$3) RETURNING id`, [t.id, admin.email.toLowerCase(), admin.displayName]);
-    const holding = await seedTenantDefaults(db, t.id, demo ? 'Muster Holding AG' : name);
-    if (demo) await seedDemo(db, t.id, holding, u.id);
-    return u.id as string;
+  const entities = (opt.legalEntities ?? []).map((s) => s.trim()).filter(Boolean);
+  const type = opt.demo ? 'demo' : opt.type ?? 'customer';
+  return withAdmin(async (db) => {
+    const t = await one(db, `INSERT INTO tenant (name, slug, type, owner_identity_id, created_from_template_id, license_note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [name, slug, type, opt.ownerIdentityId ?? null, opt.templateTenantId ?? null, opt.licenseNote ?? null]);
+    const T = t.id as string;
+    const userId = await addMember(db, T, adminIdentityId, 'admin');
+    let copied: Record<string, number> = {};
+    // Mandantenkontext fuer Audit-Trail und current_tenant()-Defaults
+    await db.query(`SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)`, [T, userId]);
+    let holding: string;
+    if (opt.templateTenantId) {
+      const le = await one(db, `INSERT INTO legal_entity (tenant_id, name, country, is_group_holding, group_importance) VALUES ($1,$2,'CH',true,3) RETURNING id`, [T, entities[0] ?? name]);
+      await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, le.id]);
+      holding = le.id;
+      copied = await copyTenantContent(db, opt.templateTenantId, T, { masterData: true, catalogVersionIds: [], controls: false });
+    } else {
+      holding = await seedTenantDefaults(db, T, opt.demo ? 'Muster Holding AG' : entities[0] ?? name);
+    }
+    for (const le of entities.slice(1)) {
+      const r = await one(db, `INSERT INTO legal_entity (tenant_id, name, parent_id, country, group_importance) VALUES ($1,$2,$3,'CH',2) RETURNING id`, [T, le, holding]);
+      await db.query(`INSERT INTO company_profile (tenant_id, legal_entity_id) VALUES ($1,$2)`, [T, r.id]);
+    }
+    const catalogs = opt.catalogVersionIds ?? [];
+    const src = opt.catalogSourceTenantId ?? opt.templateTenantId;
+    if (src && (catalogs.length || opt.copyControls)) {
+      Object.assign(copied, await copyTenantContent(db, src, T, { masterData: false, catalogVersionIds: catalogs, controls: !!opt.copyControls }));
+    }
+    if (opt.demo) await seedDemo(db, T, holding, userId);
+    return { tenantId: T, userId, copied };
   });
-  await withAdmin(async (db) => {
-    await db.query(`INSERT INTO local_credential (user_id, password_hash) VALUES ($1,$2)`, [userId, admin.passwordHash]);
-    await db.query(`INSERT INTO role_assignment (tenant_id, user_id, role_id) VALUES ($1,$2,(SELECT id FROM role WHERE name = 'admin' AND tenant_id IS NULL))`, [t.id, userId]);
-  });
-  return { tenantId: t.id as string, userId };
 }
 
 /** Erststart: Mandant mit Admin-Konto anlegen, falls noch keiner existiert. */
 export async function bootstrap() {
   const n = await withAdmin(async (db) => (await db.query('SELECT count(*)::int AS n FROM tenant')).rows[0].n);
   if (n > 0) return;
-  await createTenant(config.demoData ? 'Muster Gruppe (Demo)' : 'Mein Unternehmen',
-    { email: config.adminEmail, displayName: config.demoData ? 'Anna Keller (CISO)' : 'Administrator', passwordHash: await hashPassword(config.adminPassword) }, config.demoData);
+  const identity = await withAdmin(async (db) => ensureIdentity(db, config.adminEmail,
+    config.demoData ? 'Anna Keller (CISO)' : 'Administrator', await hashPassword(config.adminPassword)));
+  await createTenant(config.demoData ? 'Muster Gruppe (Demo)' : 'Mein Unternehmen', identity.id, { demo: config.demoData, type: config.demoData ? 'demo' : 'customer' });
   console.log(`Erststart: Mandant angelegt, Login ${config.adminEmail}`);
 }

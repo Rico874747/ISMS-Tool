@@ -25,6 +25,10 @@ export const LABELS: Record<string, Record<string, string>> = {
   framework_type: { standard: 'Norm / Standard', law: 'Gesetz', regulation: 'Verordnung / Rundschreiben', internal: 'intern', other: 'andere' },
   origin: { manual: 'manuell', ai_suggestion: 'KI-Vorschlag' },
   analysis_status: { in_progress: 'in Arbeit', completed: 'abgeschlossen', approved: 'genehmigt' },
+  control_origin: { catalog: 'Katalog', own: 'eigen', ai: 'KI' },
+  impl_origin: { manual: 'manuell', rule: 'Regel', inherited: 'geerbt', ai: 'KI' },
+  rule_mode: { mandatory: 'Pflicht (automatisch zuordnen)', suggest: 'Vorschlag (Mensch entscheidet)' },
+  tenant_type: { customer: 'Kunde', consulting: 'Beratungsmandat', template: 'Vorlage', demo: 'Demo' },
 };
 export const label = (group: keyof typeof LABELS, v?: string | number | null) => (v === null || v === undefined ? '' : LABELS[group][String(v)] ?? String(v));
 export const O = Object.fromEntries(Object.entries(LABELS).map(([k, m]) => [k, opts(m)])) as Record<keyof typeof LABELS, Opt[]>;
@@ -119,6 +123,14 @@ export const F = {
     { key: 'automation', label: 'Automatisierung', type: 'select', options: O.automation, table: false },
     { key: 'test_frequency', label: 'Prüfrhythmus', type: 'select', options: ['monatlich', 'quartalsweise', 'halbjährlich', 'jährlich', 'alle 2 Jahre'], table: false },
     { ...leRef, label: 'Gesellschaft (leer = gruppenweit)', table: false },
+  ] as FieldDef[],
+  rule: [
+    { key: 'asset_group_id', label: 'Schutzobjekt-Gruppe', type: 'ref', ref: 'asset_group', refLabel: (r: any) => r.name, required: true },
+    { key: 'asset_class_id', label: 'nur Klasse (inkl. Unterklassen)', type: 'ref', ref: 'asset_class', refLabel: (r: any) => r.name,
+      refFilter: (r: any, v: Record<string, any>) => !v.asset_group_id || r.asset_group_id === v.asset_group_id },
+    { key: 'min_protection_level', label: 'ab Schutzbedarf', type: 'select', options: ['1', '2', '3', '4'], description: 'höchster wirksamer Wert über alle Dimensionen' },
+    { key: 'mode', label: 'Modus', type: 'select', options: O.rule_mode, required: true },
+    { key: 'notes', label: 'Bemerkung', table: false },
   ] as FieldDef[],
   criterion: [
     { key: 'text', label: 'Akzeptanzkriterium', type: 'textarea', required: true, description: 'Wann gilt das Control als ausreichend umgesetzt?' },

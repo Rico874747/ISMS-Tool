@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { nextRef } from './db.js';
+import { nextRef, type Db } from './db.js';
+import { applyRules } from './routes/controls-catalog.js';
 import { requireAuth, requireWrite, tx } from './auth.js';
 
 /**
@@ -14,6 +15,8 @@ interface EntityDef {
   softDelete?: boolean;      // archived_at statt physisch loeschen
   legalEntityScoped?: boolean; // Filter ?le=<id> fuer Gesellschaften
   jsonColumns?: string[];
+  /** nach Anlegen/Aendern in derselben Transaktion (z.B. Anwendbarkeitsregeln anwenden) */
+  afterWrite?: (db: Db, row: Record<string, any>) => Promise<unknown>;
 }
 
 export const GROUP_PREFIX: Record<string, string> = { process: 'PRZ', information: 'INF', application: 'APP', system: 'SYS', infrastructure: 'INFRA' };
@@ -34,7 +37,7 @@ export const entities: Record<string, EntityDef> = {
   asset_class: { table: 'asset_class', columns: ['asset_group_id', 'parent_id', 'name'], orderBy: 'name' },
   asset_field_definition: { table: 'asset_field_definition', columns: ['asset_group_id', 'asset_class_id', 'key', 'label', 'data_type', 'options', 'required', 'default_value', 'section', 'sort_order'], orderBy: 'sort_order, label', jsonColumns: ['options', 'default_value'] },
   asset_relation_type: { table: 'asset_relation_type', columns: ['source_group_id', 'target_group_id', 'name', 'reverse_name', 'propagates_protection_need', 'propagates_controls'], orderBy: 'name' },
-  asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'asset_group_id', 'asset_class_id', 'owner_id', 'custodian_id', 'lifecycle_status', 'external_ref', 'next_review_at', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], refPrefix: 'group' },
+  asset: { table: 'asset', columns: ['legal_entity_id', 'name', 'description', 'asset_group_id', 'asset_class_id', 'owner_id', 'custodian_id', 'lifecycle_status', 'external_ref', 'next_review_at', 'custom_fields'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, jsonColumns: ['custom_fields'], refPrefix: 'group', afterWrite: (db, row) => applyRules(db, { assetIds: [row.id] }) },
   asset_relation: { table: 'asset_relation', columns: ['source_asset_id', 'target_asset_id', 'relation_type_id', 'redundancy', 'notes'], orderBy: 'id' },
   hazard: { table: 'hazard', columns: ['code', 'name', 'category', 'description', 'source'], orderBy: 'code, name' },
   scenario_template: { table: 'scenario_template', columns: ['name', 'description'], orderBy: 'name' },
@@ -43,6 +46,8 @@ export const entities: Record<string, EntityDef> = {
   control: { table: 'control', columns: ['legal_entity_id', 'name', 'description', 'control_type', 'nature', 'owner_id', 'implementation_status', 'test_frequency', 'automation'], orderBy: 'ref_code', softDelete: true, refPrefix: 'CTL' },
   acceptance_criterion: { table: 'acceptance_criterion', columns: ['control_id', 'asset_class_id', 'min_protection_level', 'text', 'measurable', 'threshold', 'verification_method'], orderBy: 'id' },
   control_implementation: { table: 'control_implementation', columns: ['control_id', 'asset_id', 'implementation_description', 'responsible_id', 'status', 'fulfillment_pct', 'last_assessed_at', 'next_assessment_at'], orderBy: 'id' },
+  control_applicability_rule: { table: 'control_applicability_rule', columns: ['control_id', 'asset_group_id', 'asset_class_id', 'min_protection_level', 'mode', 'active', 'notes'], orderBy: 'created_at',
+    afterWrite: (db, row) => applyRules(db, { ruleIds: [row.id] }) },
   risk: { table: 'risk', columns: ['legal_entity_id', 'title', 'scenario_template_id', 'scenario_text', 'risk_owner_id', 'status', 'treatment_option', 'next_review_at'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'RSK' },
   risk_analysis: { table: 'risk_analysis', columns: ['legal_entity_id', 'name', 'period_start', 'period_end', 'risk_model_id', 'status'], orderBy: 'period_start DESC NULLS LAST, name', legalEntityScoped: true },
   measure: { table: 'measure', columns: ['legal_entity_id', 'title', 'description', 'type', 'responsible_id', 'due_date', 'priority', 'status', 'progress_pct', 'completed_at', 'effectiveness_check_due', 'effectiveness_result'], orderBy: 'ref_code', softDelete: true, legalEntityScoped: true, refPrefix: 'MSN' },
@@ -115,6 +120,7 @@ export async function crudRoutes(app: FastifyInstance) {
       const vals = [s.tenantId, ...Object.values(data)];
       const row = (await db.query(
         `INSERT INTO ${def.table} (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, vals)).rows[0];
+      if (def.afterWrite) await def.afterWrite(db, row);
       reply.code(201);
       return row;
     });
@@ -131,6 +137,7 @@ export async function crudRoutes(app: FastifyInstance) {
       const sets = Object.keys(data).map((c, i) => `${c} = $${i + 2}`);
       const row = (await db.query(`UPDATE ${def.table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, [id, ...Object.values(data)])).rows[0];
       if (!row) return reply.code(404).send({ error: 'Nicht gefunden' });
+      if (def.afterWrite) await def.afterWrite(db, row);
       return row;
     });
   });

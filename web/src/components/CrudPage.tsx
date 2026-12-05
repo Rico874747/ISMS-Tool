@@ -6,9 +6,9 @@ import { useApp } from '../ctx';
 import { EntityModal, FieldValue, invalidateRefs, type FieldDef } from './fields';
 
 /** Generische Liste mit Erfassen, Bearbeiten und Loeschen */
-export function CrudPage({ entity, fields, title, description, query = '', fixed, onRowClick, rowFilter, compact }: {
+export function CrudPage({ entity, fields, title, description, query = '', fixed, onRowClick, rowFilter, compact, onChange }: {
   entity: string; fields: FieldDef[]; title?: string; description?: string; query?: string; fixed?: Record<string, any>;
-  onRowClick?: (row: any) => void; rowFilter?: (row: any) => boolean; compact?: boolean;
+  onRowClick?: (row: any) => void; rowFilter?: (row: any) => boolean; compact?: boolean; onChange?: () => void;
 }) {
   const { canWrite } = useApp();
   const { data, reload } = useApi<any[]>(`/api/e/${entity}${query}`);
@@ -19,7 +19,7 @@ export function CrudPage({ entity, fields, title, description, query = '', fixed
     .filter((r) => !search || JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
   const remove = (r: any) => {
     if (!window.confirm('Eintrag wirklich entfernen?')) return;
-    run(() => del(`/api/e/${entity}/${r.id}`), () => { invalidateRefs(entity); reload(); }, 'Entfernt');
+    run(() => del(`/api/e/${entity}/${r.id}`), () => { invalidateRefs(entity); reload(); onChange?.(); }, 'Entfernt');
   };
   return (
     <Paper p={compact ? 0 : 'md'} withBorder={!compact}>
@@ -59,7 +59,7 @@ export function CrudPage({ entity, fields, title, description, query = '', fixed
           {!rows.length && <Table.Tr><Table.Td colSpan={cols.length + 2}><Text c="dimmed" size="sm">Keine Einträge</Text></Table.Td></Table.Tr>}
         </Table.Tbody>
       </Table>
-      <EntityModal entity={entity} fields={fields} opened={!!edit} initial={edit} fixed={fixed} onClose={() => setEdit(null)} onSaved={reload} />
+      <EntityModal entity={entity} fields={fields} opened={!!edit} initial={edit} fixed={fixed} onClose={() => setEdit(null)} onSaved={() => { reload(); onChange?.(); }} />
     </Paper>
   );
 }

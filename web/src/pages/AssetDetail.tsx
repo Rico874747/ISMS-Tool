@@ -6,7 +6,8 @@ import { useApi, put, post, del, run } from '../api';
 import { useApp } from '../ctx';
 import { EntityModal, FieldInput, useRef, type FieldDef } from '../components/fields';
 import { LevelBadge, ProtBadge, StatusBadge } from '../components/Badges';
-import { assetFields, O } from '../defs';
+import { assetFields } from '../defs';
+import { AssetControls } from '../components/AssetControls';
 
 const FIELD_TYPE: Record<string, string> = { text: 'text', number: 'number', date: 'date', select: 'select', boolean: 'bool', url: 'text', multiselect: 'list', asset_ref: 'text' };
 
@@ -18,11 +19,9 @@ export function AssetDetail() {
   const levels = useRef('scale_level');
   const relTypes = useRef('asset_relation_type');
   const allAssets = useApi<any[]>('/api/assets').data ?? [];
-  const controls = useRef('control');
   const [editing, setEditing] = useState(false);
   const [custom, setCustom] = useState<Record<string, any>>({});
   const [rel, setRel] = useState<{ type?: string | null; target?: string | null; dir: string }>({ dir: 'out' });
-  const [newCtl, setNewCtl] = useState<string | null>(null);
   const [adj, setAdj] = useState<any | null>(null);
   useEffect(() => { if (data) setCustom(data.asset.custom_fields ?? {}); }, [data]);
   if (!data) return null;
@@ -124,34 +123,7 @@ export function AssetDetail() {
           </Paper>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 7 }}>
-          <Paper withBorder p="md">
-            <Title order={4} mb="sm">Controls an diesem Schutzobjekt</Title>
-            <Table>
-              <Table.Thead><Table.Tr><Table.Th>Control</Table.Th><Table.Th>Status</Table.Th><Table.Th>Erfüllungsgrad %</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {data.controls.map((c: any) => (
-                  <Table.Tr key={c.id}>
-                    <Table.Td><Anchor size="sm" onClick={() => nav(`/controls/${c.control_id}`)}>{c.ref_code} {c.name}</Anchor>
-                      {c.acceptance_criteria && <Text size="xs" c="dimmed">Kriterium: {c.acceptance_criteria}</Text>}</Table.Td>
-                    <Table.Td w={150}><Select size="xs" disabled={!canWrite} data={O.control_status} value={c.status} onChange={(v) => run(() => put(`/api/e/control_implementation/${c.id}`, { status: v }), reload)} /></Table.Td>
-                    <Table.Td w={110}><NumberInput size="xs" min={0} max={100} step={10} disabled={!canWrite} defaultValue={c.fulfillment_pct}
-                      onBlur={(e) => run(() => put(`/api/e/control_implementation/${c.id}`, { fulfillment_pct: Number(e.currentTarget.value) || 0 }), reload)} /></Table.Td>
-                    <Table.Td w={40}>{canWrite && <ActionIcon variant="subtle" color="red" onClick={() => run(() => del(`/api/e/control_implementation/${c.id}`), reload)}><IconTrash size={14} /></ActionIcon>}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-            {canWrite && <Group mt="sm" align="end">
-              <Select size="xs" w={340} searchable placeholder="Control zuordnen" data={controls.filter((c) => !data.controls.some((x: any) => x.control_id === c.id)).map((c) => ({ value: c.id, label: `${c.ref_code} ${c.name}` }))} value={newCtl} onChange={setNewCtl} />
-              <Button size="xs" disabled={!newCtl} onClick={() => run(() => post('/api/e/control_implementation', { control_id: newCtl, asset_id: id }), () => { setNewCtl(null); reload(); })}>Zuordnen</Button>
-            </Group>}
-            {data.inheritedControls.length > 0 && <>
-              <Text size="sm" fw={600} mt="md">Mitwirkende Controls von tragenden Schutzobjekten</Text>
-              {data.inheritedControls.map((c: any) => (
-                <Text size="sm" key={c.id}>{c.ref_code} {c.name} <Text span c="dimmed" size="xs">über {c.from_asset_ref} {c.from_asset_name}, {c.fulfillment_pct} %</Text></Text>
-              ))}
-            </>}
-          </Paper>
+          <AssetControls assetId={id!} data={data} reload={reload} />
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 5 }}>
           <Paper withBorder p="md">

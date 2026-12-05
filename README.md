@@ -8,12 +8,12 @@ Webbasiertes Informationssicherheits-Managementsystem für CISOs nach ISO/IEC 27
 
 | Bereich | Inhalt |
 |---|---|
-| Mandanten und Gruppe | Mandanten mit getrennten Daten (Row-Level-Security in PostgreSQL), Gesellschaften mit Hierarchie und Bedeutung 1 bis 3, Umschalter «alle Gesellschaften (konsolidiert)» oder eine Gesellschaft |
+| Mandanten und Gruppe | Mandanten mit getrennten Daten (Row-Level-Security in PostgreSQL), Typ Kunde, Beratungsmandat, Vorlage oder Demo, ein Login für alle Mandanten (Identität und Mitgliedschaften), Assistent «Neuer Mandant» mit Kopie von Stammdaten, Katalogen (Lizenzbestätigung) und Controls aus einer Vorlage, Einladungen, Gesellschaften mit Hierarchie und Bedeutung 1 bis 3, Umschalter «alle Gesellschaften (konsolidiert)» oder eine Gesellschaft |
 | Stammdaten | Personen, ISMS-Rollen und Zuweisungen, Unternehmensprofil, Risikomodell (Skalen, Stufen, Risikoappetit), Klassifizierungsdimensionen über CIA hinaus, Schutzobjekt-Gruppen mit frei definierbaren Zusatzfeldern, Klassen, Beziehungstypen, Gefährdungen (BSI elementare Gefährdungen), Szenario-Katalog, Auswirkungskategorien |
 | Schutzobjekte | Fünf Gruppen (Prozesse, Informationen, Applikationen, Systeme/Services/Plattformen, Infrastrukturen), Verknüpfungen, Vererbung des Schutzbedarfs nach dem Maximumprinzip, Anzeige mitwirkender Controls tragender Objekte |
 | Risiken | Szenariobasiert: Prosa, betroffene Schutzobjekte, Gefährdungen, Auswirkungen je Kategorie (qualitativ), Controls mit Wirkung auf Wahrscheinlichkeit oder Auswirkung, Bewertung brutto/netto/Ziel mit Verlauf, rechnerischer Netto-Vorschlag, Restrisiko-Akzeptanz, Matrix und Mehrjahrestrend |
-| Controls | Eigene Controls, Umsetzung und Erfüllungsgrad je Schutzobjekt, Akzeptanzkriterien, Mapping auf Normanforderungen, Ausrollen auf viele Schutzobjekte |
-| Kataloge und SoA | Import mit Probelauf: eigene Excel-Vorlage, Massnahmen-Importvorlage des Kunden (Kapitel, Einträge, Attribute, Rollen/RACI) und JSON; Kataloge versioniert und je Mandant (lizenzierte Normtexte), wiederholbarer Import ohne Dubletten, SoA je Gesellschaft mit abgeleitetem Umsetzungsstand, SoA-Export als Excel, Controls aus Katalog erzeugen |
+| Controls | Eigene und aus Katalogen übernommene Controls (1:1 mit Text und verantwortlichen Rollen), Umsetzung und Erfüllungsgrad je Schutzobjekt, Akzeptanzkriterien, Mapping auf Normanforderungen, Anwendbarkeitsregeln je Gruppe/Klasse/Schutzbedarf (Pflicht oder Vorschlag), direkte Zuordnung «ISO x.y» am Schutzobjekt, Ausrollen auf viele Schutzobjekte, Umsetzungsmatrix als Heatmap |
+| Kataloge und SoA | Import mit Probelauf: eigene Excel-Vorlage, Massnahmen-Importvorlage des Kunden (Kapitel, Einträge, Attribute, Rollen/RACI) und JSON; Kataloge versioniert und je Mandant (lizenzierte Normtexte), wiederholbarer Import ohne Dubletten, SoA je Gesellschaft mit abgeleitetem Umsetzungsstand, SoA-Export als Excel, Abdeckung je Anforderung (Schutzobjekte, Ø Erfüllungsgrad) |
 | Massnahmen | Mit Verantwortlichen, Terminen, Priorität, Fortschritt, Bezug zu Risiko, Control, Schutzobjekt |
 | KI | Modellneutrale Schnittstelle (Anthropic Claude oder OpenAI-kompatibel, z.B. lokales Ollama), strukturierte JSON-Antworten, Vorschläge für Szenariotext, Gefährdungen, Auswirkungen und Controls, jeder Vorschlag wird von einer Person übernommen oder verworfen, Protokoll jedes Aufrufs |
 | Nachvollziehbarkeit | Audit-Trail jeder Änderung mit alt/neu, logisches Löschen (Archivieren) |
@@ -26,7 +26,7 @@ Browser ──> app (Node.js 22, Fastify, TypeScript)  ──> db (PostgreSQL 17
             └─ /          React-Oberfläche (Mantine)
 ```
 
-- **server/** Fastify-API. `migrations/001_isms_mvp_schema.sql` ist das freigegebene Datenmodell v1.0 (Schema `isms`), `002_prototyp.sql` ergänzt Login-Daten und Nummernkreise. Migrationen laufen beim Start automatisch. Jede Anfrage läuft in einer Transaktion mit der Datenbankrolle `isms_app`, `app.tenant_id` und `app.user_id`; die Row-Level-Security trennt die Mandanten, ein Trigger schreibt den Audit-Trail.
+- **server/** Fastify-API. `migrations/001_isms_mvp_schema.sql` ist das freigegebene Datenmodell v1.0 (Schema `isms`), `002_prototyp.sql` ergänzt Nummernkreise und Systemrollen, `003_beratung_controls.sql` Login-Identitäten, Mitgliedschaften, Mandantentyp, Anwendbarkeitsregeln und die Abdeckungssicht. Migrationen laufen beim Start automatisch. Jede Anfrage läuft in einer Transaktion mit der Datenbankrolle `isms_app`, `app.tenant_id` und `app.user_id`; die Row-Level-Security trennt die Mandanten, ein Trigger schreibt den Audit-Trail.
 - **docs/schema/** Beschreibung und Testskript des Datenmodells.
 - **web/** React + Vite + Mantine.
 - **server/src/ai/** KI-Adapter (`providers.ts`) und Anwendungsfälle (`routes.ts`).

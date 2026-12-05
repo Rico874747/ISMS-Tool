@@ -76,7 +76,18 @@ Ab dem zweiten Mal genügt meist ein Doppelklick auf `start-mac.command` (beim e
 1. **Anmelden** mit `admin@example.ch` und Passwort `admin`.
 2. Oben rechts auf Ihren Namen › **Benutzer und Mandanten** › **Passwort ändern**.
 3. Beim ersten Start sind **Beispieldaten** geladen (Muster Gruppe mit drei Gesellschaften, fünf Schutzobjekten, einem Ransomware-Risiko). Damit können Sie alles ausprobieren.
-4. Für Ihre echten Daten legen Sie unter **Benutzer und Mandanten** einen **neuen Mandanten** an und wechseln oben rechts dorthin. Ein neuer Mandant startet mit Standard-Stammdaten (Skalen, Risikomodell, Gefährdungen, Szenarien), ohne Beispieldaten.
+4. Für Ihre echten Daten legen Sie unter **Benutzer und Mandanten** › **Neuer Mandant** einen Mandanten an und wechseln oben links in der Mandantenwahl dorthin. Das Tool merkt sich den zuletzt genutzten Mandanten.
+
+### Beratungsmandate (Kunden als Beraterin oder Berater betreuen)
+
+Für jeden Beratungskunden legen Sie einen eigenen Mandanten an, statt im Konzernmandanten zu arbeiten. Ein Konto (E-Mail und Passwort) gilt für alle Mandanten, in denen Sie Mitglied sind.
+
+1. **Benutzer und Mandanten** › **Neuer Mandant**: Name, Typ **Beratungsmandat**.
+2. **Vorlage und Kataloge**: Stammdaten als Standard oder als Kopie eines bestehenden Mandanten bzw. einer Vorlage (Skalen, Risikomodell, Gruppen, Klassen, Rollen, Gefährdungen, Szenarien). Kataloge wie ISO/IEC 27002 können mitkopiert werden, wenn Ihre Lizenz das abdeckt; die Bestätigung und die Lizenzquelle werden am Mandanten festgehalten. Aus einer Vorlage lassen sich auch Controls, Akzeptanzkriterien und Regeln übernehmen.
+3. **Gesellschaften**: eine oder mehrere (die erste ist die Holding).
+4. **Einladungen**: Ansprechpersonen beim Kunden mit Rolle. Neue Konten erhalten ein Startpasswort, das nur einmal angezeigt wird.
+
+Mit **Als Vorlage speichern** machen Sie aus dem aktuellen Mandanten eine eigene Vorlage (ohne Schutzobjekte, Risiken und Personen), z.B. «Vorlage Gemeinde» mit Ihren bewährten Controls und Regeln.
 
 ### ISO 27001 / 27002 importieren
 
@@ -88,8 +99,16 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 
 1. **Kataloge und SoA** › **Katalog importieren** › Datei wählen › **Probelauf**. Der Probelauf zeigt, wie viele Kapitel, Anforderungen und Rollen erkannt wurden.
 2. Name (z.B. «ISO/IEC 27002») und Version (z.B. «2022») prüfen › **Importieren**. Ein erneuter Import in denselben Katalog aktualisiert die Einträge ohne Dubletten.
-3. Optional **Fehlende Controls anlegen**: erzeugt pro Anforderung ein eigenes Control, das Sie danach umbenennen, zusammenfassen und Schutzobjekten zuordnen.
+3. **Als Controls übernehmen**: alle Anforderungen oder eine Auswahl (Kapitel, Attribut, verantwortliche Rolle) werden 1:1 zu Controls mit Massnahmentext und verantwortlichen Rollen. Auf Wunsch entstehen Standardregeln: Kapitel 5 und 6 für Prozesse, 7 für Infrastrukturen, 8 für Systeme und Applikationen.
 4. Die **Anwendbarkeitserklärung (SoA)** pflegen Sie je Gesellschaft direkt in der Tabelle (ein Ausschluss braucht eine Begründung) und exportieren sie als Excel. Ein Klick auf den Titel zeigt Normtext, Attribute und Rollen.
+
+### Controls den Schutzobjekten zuordnen
+
+- **Am Schutzobjekt** › **Control zuordnen**: «Aus Katalog» nach Nummer suchen (z.B. 8.13). Fehlt das Control noch, wird es angelegt. Die Tabelle zeigt Normnummer, Status, Erfüllungsgrad, Akzeptanzkriterium und Herkunft (manuell, Regel).
+- **Vorschläge aus Regeln** erscheinen am Schutzobjekt: übernehmen oder begründet als nicht anwendbar festhalten.
+- **Am Control** › **Anwendbarkeitsregeln**: Gruppe, optional Klasse und Mindest-Schutzbedarf, Modus «Vorschlag» oder «Pflicht». Pflicht ordnet automatisch zu, auch später erfasste Schutzobjekte. Mit «Auf mehrere Schutzobjekte ausrollen» ordnen Sie viele Objekte auf einmal zu.
+- **Umsetzungsmatrix**: Controls × Schutzobjekte als Heatmap, filterbar nach Katalog, Kapitel und Gruppe. Klick auf ein leeres Feld ordnet zu.
+- In **Kataloge und SoA** zeigt die Spalte **Schutzobjekte** je Anforderung, an wie vielen Objekten sie umgesetzt ist und den durchschnittlichen Erfüllungsgrad.
 
 ### Risikoprozess
 
