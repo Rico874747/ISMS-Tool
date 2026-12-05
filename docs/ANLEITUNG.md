@@ -193,7 +193,19 @@ Oben rechts gibt es den Knopf **Drucken / PDF**:
 - **Interview**: Interview-Bericht mit Erfüllungsgrad je Prüfpunkt, Massnahmen und Bestätigung durch Interviewer und Interviewpartner.
 - **Massnahmen**: Liste der angezeigten Massnahmen (aktiver Filter), optional nach Zuständigkeit gruppiert.
 
-Im Dialog wählen Sie Umfang und Vertraulichkeit. Das PDF wird auf dem Server erzeugt und öffnet sich in einem neuen Tab. Logos (links z.B. Kunde, rechts z.B. Beratungsfirma, PNG/JPG/SVG), Herausgeber, Fusszeile, Vorgabe der Vertraulichkeit und die Bezeichnung der Unterschriftsfelder stellen Sie je Mandant unter **Stammdaten › Berichte** ein. Dort steht auch das Protokoll aller Ausdrucke.
+Im Dialog wählen Sie Umfang, Vertraulichkeit und (falls mehrere vorhanden) die Berichtsvorlage. Das PDF wird auf dem Server erzeugt und öffnet sich in einem neuen Tab. Jeder Ausdruck wird protokolliert.
+
+#### Berichtsvorlagen
+
+Unter **Stammdaten › Berichte** legen Sie fest, wie die Berichte eines Mandanten aussehen. Es kann mehrere Vorlagen geben (z.B. «Standard» und «Verwaltungsrat»); eine ist die Standardvorlage. Unter **Vorlage je Berichtsart** ordnen Sie einer Berichtsart eine andere Vorlage zu, im Druckdialog lässt sie sich zusätzlich wählen. Rechts zeigt eine Vorschau sofort, wie ein Bericht mit den aktuellen Einstellungen aussieht.
+
+- **Seite & Deckblatt**: Papierformat, Ränder, optionales Deckblatt (Logo, Titel, Kopfdaten, Version, Verteiler), Wasserzeichen «Entwurf» für nicht genehmigte BIA und SoA.
+- **Kopfzeile**: ein/aus, Logo links und rechts (PNG/JPG/SVG, z.B. Kunde und Beratungsfirma), Text in der Mitte, Linie.
+- **Fusszeile**: ein/aus, was links, in der Mitte und rechts steht (Text, Datum, Vertraulichkeit, Seitenzahl …) und der dezente **Produktvermerk LUEG** (Logo und Slogan, nur Logo, nur Slogan oder aus; standardmässig ein). Das LUEG-Logo erscheint sonst nirgends im Bericht.
+- **Gestaltung**: Haupt- und Akzentfarbe, Schriftgrösse, Tabellenstil, Herausgeber. Eine **Kundenschrift** (TTF/OTF) kann hochgeladen werden; dabei bestätigen Sie, dass der Kunde die Schrift lizenziert hat.
+- **Inhalte**: Abschnitte je Berichtsart ein- und ausblenden (z.B. Unterschriften, Heatmap, Notfallablauf).
+
+Vertraulichkeit (Vorgabe) und die Bezeichnung der Unterschriftsfelder gelten für alle Vorlagen. Neue Mandanten aus einer Vorlage übernehmen deren Berichtsvorlagen samt Logos.
 
 ---
 

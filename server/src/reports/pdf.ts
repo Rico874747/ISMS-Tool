@@ -1,6 +1,7 @@
 // PDF-Erzeugung mit pdfmake (reines JavaScript, laeuft ohne Browser auch im Docker-Container)
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import type { FooterField, Layout } from './layout.js';
 
 const require = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -47,14 +48,12 @@ export const fmtDate = (d: unknown) => {
 export const fmtDateTime = (d: Date) => `${fmtDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export const txt = (v: unknown) => (v == null || v === '' ? '–' : String(v));
 
+export interface Asset { mime: string; data: Buffer; sha256?: string }
+
 export interface Branding {
   tenantName: string;
-  logoLeft?: { mime: string; data: Buffer } | null;
-  logoRight?: { mime: string; data: Buffer } | null;
-  issuerName?: string | null;
-  issuerDetails?: string | null;
-  footerText?: string | null;
-  showLueg?: boolean;
+  layout: Layout;
+  assets: Record<string, Asset>;      // Logos und Schriften der Vorlage (id -> Datei)
 }
 
 export interface ReportMeta {
@@ -62,70 +61,175 @@ export interface ReportMeta {
   subtitle?: string;
   confidentiality: string;
   createdBy: string;
-  facts: [string, string][];          // Kopfdaten auf Seite 1
+  facts: [string, string][];          // Kopfdaten auf Seite 1 bzw. Deckblatt
   orientation?: 'portrait' | 'landscape';
+  draft?: boolean;                    // Wasserzeichen «Entwurf» (wenn in der Vorlage aktiv)
 }
 
-function logo(img: Branding['logoLeft'], align: 'left' | 'right'): Content {
+// Produktzeichen LUEG (Waechter-Auge), dezent in der Fusszeile
+const LUEG_MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 5 L88 19 V47 C88 72 72 88 50 96 C28 88 12 72 12 47 V19 Z" fill="#0F2A44"/><path d="M22 51 Q50 24 78 51 Q50 78 22 51 Z" fill="#fff"/><circle cx="50" cy="51" r="12" fill="#14B8A6"/><circle cx="50" cy="51" r="5" fill="#0F2A44"/></svg>`;
+export const SLOGAN = 'Alles im Blick. Immer einen Schritt voraus.';
+
+const MARGINS = { narrow: [28, 28], normal: [40, 40], wide: [56, 52] } as const; // [Seite, Kopf/Fuss-Abstand]
+
+function logo(img: Asset | undefined | null, align: 'left' | 'right' | 'center', fit: [number, number] = [140, 38]): Content {
   if (!img) return { text: '' };
-  if (img.mime === 'image/svg+xml') return { svg: img.data.toString('utf8'), fit: [140, 38], alignment: align };
-  return { image: `data:${img.mime};base64,${img.data.toString('base64')}`, fit: [140, 38], alignment: align };
+  if (img.mime === 'image/svg+xml') return { svg: img.data.toString('utf8'), fit, alignment: align };
+  return { image: `data:${img.mime};base64,${img.data.toString('base64')}`, fit, alignment: align };
 }
 
-/** Kopf- und Fusszeile, Titelblock und Stile im LUEG-Layout */
+const registeredFonts = new Set<string>();
+/** Kundenschrift registrieren (einmal je Datei) und Namen liefern */
+function customFont(l: Layout, assets: Record<string, Asset>): string | null {
+  if (l.style.font !== 'custom' || !l.style.font_regular_id) return null;
+  const reg = assets[l.style.font_regular_id];
+  if (!reg) return null;
+  const bold = (l.style.font_bold_id && assets[l.style.font_bold_id]) || reg;
+  const name = `K${(reg.sha256 ?? l.style.font_regular_id).slice(0, 12)}${(bold.sha256 ?? '').slice(0, 6)}`;
+  if (!registeredFonts.has(name)) {
+    const vfs = pdfmake.sharedVirtualfs;
+    vfs.writeFileSync(`${name}-r`, reg.data);
+    vfs.writeFileSync(`${name}-b`, bold.data);
+    pdfmake.addFonts({ [name]: { normal: `${name}-r`, bold: `${name}-b`, italics: `${name}-r`, bolditalics: `${name}-b` } });
+    registeredFonts.add(name);
+  }
+  return name;
+}
+
+function tableLayout(kind: Layout['style']['table'], primary: string) {
+  const pad = { paddingTop: () => 3, paddingBottom: () => 3, paddingLeft: () => 4, paddingRight: () => 4 };
+  if (kind === 'grid') return { ...pad, hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => LINE, vLineColor: () => LINE };
+  if (kind === 'lines') return { ...pad, hLineWidth: (i: number) => (i === 1 ? 1 : 0.25), vLineWidth: () => 0, hLineColor: (i: number) => (i === 1 ? primary : LINE) };
+  return zebra;
+}
+
+/** Tabellen-Layouts und Stilnamen nach der Vorlage ersetzen */
+function applyTableLayout(node: any, layout: any, primary?: string): any {
+  if (Array.isArray(node)) return node.map((n) => applyTableLayout(n, layout, primary));
+  if (node && typeof node === 'object') {
+    if (node.layout === 'lueg-table') node.layout = layout;
+    if (primary && node.color === NAVY) node.color = primary;
+    for (const k of ['stack', 'columns', 'content']) if (node[k]) node[k] = applyTableLayout(node[k], layout, primary);
+    if (node.table?.body) node.table.body = node.table.body.map((row: any[]) => row.map((c) => applyTableLayout(c, layout, primary)));
+  }
+  return node;
+}
+
+/** Dokument nach Berichtsvorlage: Seite, Deckblatt, Kopf- und Fusszeile, Farben, Schrift */
 export function document(b: Branding, meta: ReportMeta, body: Content[]): Content {
+  const L = b.layout;
   const now = new Date();
   const conf = CONFIDENTIALITY[meta.confidentiality] ?? meta.confidentiality;
-  const facts = [...meta.facts, ['Erstellt', `${fmtDateTime(now)}, ${meta.createdBy}`], ...(b.issuerName ? [['Herausgeber', b.issuerName] as [string, string]] : [])];
+  const P = L.style.primary, A = L.style.accent;
+  const landscape = meta.orientation === 'landscape';
+  const size = L.page.size === 'LETTER' ? { w: 612, h: 792 } : { w: 595.28, h: 841.89 };
+  const pageW = landscape ? size.h : size.w;
+  const [side, gap] = MARGINS[L.page.margins];
+  const cover = L.cover.enabled;
+  const facts = [...meta.facts, ['Erstellt', `${fmtDateTime(now)}, ${meta.createdBy}`] as [string, string],
+    ...(L.issuer.name ? [['Herausgeber', L.issuer.name] as [string, string]] : []),
+    ...(cover && L.cover.version_label ? [['Version', L.cover.version_label] as [string, string]] : [])];
+  const asset = (id: string | null) => (id ? b.assets[id] : null);
+  const factTable = (fs: [string, string][]) => ({
+    margin: [0, 10, 0, 6],
+    table: { widths: [100, '*'], body: fs.map(([k, v]) => [{ text: k, style: 'label' }, { text: v }]) },
+    layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 0 },
+  });
+  const headerH = L.header.enabled ? 52 : 0;
+  const footerH = L.footer.enabled ? (L.footer.product_note !== 'none' ? 46 : 36) : 0;
+
+  const headerText = (): Content[] => {
+    const t = L.header.text;
+    if (t === 'none') return [];
+    if (t === 'custom') return [{ text: L.header.custom_text ?? '', bold: true, color: P, fontSize: 8.5 }];
+    const out: Content[] = [];
+    if (t === 'tenant' || t === 'tenant_title') out.push({ text: b.tenantName, bold: true, color: P, fontSize: 8.5 });
+    if (t === 'title' || t === 'tenant_title') out.push({ text: meta.title, color: MUTED, fontSize: 7.5 });
+    return out;
+  };
+  const footerField = (f: FooterField, current: number, total: number, align: 'left' | 'center' | 'right'): Content => {
+    const base = { style: 'small', alignment: align };
+    switch (f) {
+      case 'text_date': return { ...base, text: [L.footer.text ? `${L.footer.text}  ·  ` : '', `Stand ${fmtDateTime(now)}`] };
+      case 'text': return { ...base, text: L.footer.text ?? '' };
+      case 'date': return { ...base, text: `Stand ${fmtDateTime(now)}` };
+      case 'confidentiality': return { text: conf.toUpperCase(), bold: true, fontSize: 7.5, color: CONF_COLOR[meta.confidentiality] ?? P, alignment: align };
+      case 'page': return { ...base, text: `Seite ${current} von ${total}` };
+      case 'title': return { ...base, text: meta.title };
+      case 'tenant': return { ...base, text: b.tenantName };
+      case 'custom': return { ...base, text: L.footer.custom_text ?? '' };
+      default: return { text: '' };
+    }
+  };
+  const productNote = (): Content | null => {
+    const n = L.footer.product_note;
+    if (n === 'none') return null;
+    const parts: Content[] = [];
+    if (n === 'logo' || n === 'both') parts.push({ width: 9, svg: LUEG_MARK, fit: [9, 9] });
+    parts.push({ width: 'auto', text: n === 'logo' ? 'LUEG' : n === 'slogan' ? SLOGAN : `LUEG · ${SLOGAN}`, fontSize: 6.5, color: '#9ca3af', margin: [3, 1, 0, 0] });
+    return { margin: [0, 4, 0, 0], columns: [{ width: '*', text: '' }, ...parts], columnGap: 0 };
+  };
+
+  const coverPage: Content[] = cover ? [
+    { columns: [
+      L.cover.logo === 'left' || L.cover.logo === 'both' ? logo(asset(L.header.logo_left_id), 'left', [200, 70]) : { text: '' },
+      L.cover.logo === 'right' || L.cover.logo === 'both' ? logo(asset(L.header.logo_right_id), 'right', [200, 70]) : { text: '' },
+    ], margin: [0, 20, 0, 0] },
+    { canvas: [{ type: 'rect', x: 0, y: 0, w: 60, h: 4, color: A }], margin: [0, 150, 0, 14] },
+    { text: meta.title, fontSize: 28, bold: true, color: P },
+    ...(meta.subtitle ? [{ text: meta.subtitle, fontSize: 13, color: MUTED, margin: [0, 6, 0, 0] }] : []),
+    { text: b.tenantName, fontSize: 12, bold: true, color: P, margin: [0, 24, 0, 0] },
+    ...(L.cover.show_facts ? [factTable(facts)] : []),
+    ...(L.cover.distribution ? [{ text: 'Verteiler', style: 'label', margin: [0, 10, 0, 2] }, { text: L.cover.distribution }] : []),
+    ...(L.issuer.details ? [{ text: L.issuer.details, style: 'small', margin: [0, 16, 0, 0] }] : []),
+    { text: '', pageBreak: 'after' },
+  ] : [];
+  const titleBlock: Content[] = cover ? [] : [
+    { text: meta.title, style: 'title' },
+    ...(meta.subtitle ? [{ text: meta.subtitle, style: 'subtitle' }] : []),
+    ...(L.content.facts ? [factTable(facts)] : [{ text: '', margin: [0, 0, 0, 8] }]),
+    ...(L.content.facts && L.issuer.details ? [{ text: L.issuer.details, style: 'small', margin: [0, 0, 0, 6] }] : []),
+  ];
+  const font = customFont(L, b.assets);
+  const fs = L.style.font_size;
   return {
-    pageSize: 'A4',
+    pageSize: L.page.size,
     pageOrientation: meta.orientation ?? 'portrait',
-    pageMargins: [40, 72, 40, 56],
-    info: { title: meta.title, author: b.issuerName || b.tenantName, creator: 'LUEG', subject: meta.subtitle ?? '' },
-    defaultStyle: { font: 'Roboto', fontSize: 9, color: '#1f2937', lineHeight: 1.15 },
+    pageMargins: [side, gap + headerH, side, gap + footerH - 12],
+    info: { title: meta.title, author: L.issuer.name || b.tenantName, creator: 'LUEG', subject: meta.subtitle ?? '' },
+    ...(meta.draft && L.content.watermark_draft ? { watermark: { text: 'ENTWURF', color: P, opacity: 0.06, bold: true, fontSize: 90 } } : {}),
+    defaultStyle: { font: font ?? 'Roboto', fontSize: fs, color: '#1f2937', lineHeight: 1.15 },
     styles: {
-      title: { fontSize: 20, bold: true, color: NAVY },
-      subtitle: { fontSize: 11, color: MUTED, margin: [0, 2, 0, 0] },
-      h1: { fontSize: 13, bold: true, color: NAVY, margin: [0, 14, 0, 6] },
-      h2: { fontSize: 10.5, bold: true, color: NAVY, margin: [0, 10, 0, 4] },
-      th: { bold: true, color: '#ffffff', fillColor: NAVY, fontSize: 8.5 },
-      small: { fontSize: 7.5, color: MUTED },
-      label: { fontSize: 7.5, color: MUTED },
+      title: { fontSize: fs + 11, bold: true, color: P },
+      subtitle: { fontSize: fs + 2, color: MUTED, margin: [0, 2, 0, 0] },
+      h1: { fontSize: fs + 4, bold: true, color: P, margin: [0, 14, 0, 6] },
+      h2: { fontSize: fs + 1.5, bold: true, color: P, margin: [0, 10, 0, 4] },
+      th: { bold: true, color: '#ffffff', fillColor: P, fontSize: fs - 0.5 },
+      small: { fontSize: fs - 1.5, color: MUTED },
+      label: { fontSize: fs - 1.5, color: MUTED },
     },
-    header: (page: number) => ({
-      margin: [40, 20, 40, 0],
+    header: (page: number) => (!L.header.enabled || (cover && page === 1) || (!L.header.first_page && page === (cover ? 2 : 1)) ? null : {
+      margin: [side, gap - 12, side, 0],
       stack: [
-        { columns: [logo(b.logoLeft, 'left'),
-          { width: '*', stack: [{ text: b.tenantName, bold: true, color: NAVY, fontSize: 8.5 }, { text: meta.title, color: MUTED, fontSize: 7.5 }],
-            alignment: 'center', margin: [0, page === 1 ? 4 : 6, 0, 0] },
-          logo(b.logoRight, 'right')] },
-        { canvas: [{ type: 'line', x1: 0, y1: 6, x2: (meta.orientation === 'landscape' ? 841.89 : 595.28) - 80, y2: 6, lineWidth: 1.5, lineColor: TEAL }] },
+        { columns: [logo(asset(L.header.logo_left_id), 'left'), { width: '*', stack: headerText(), alignment: 'center', margin: [0, 6, 0, 0] }, logo(asset(L.header.logo_right_id), 'right')] },
+        ...(L.header.line ? [{ canvas: [{ type: 'line', x1: 0, y1: 6, x2: pageW - 2 * side, y2: 6, lineWidth: 1.5, lineColor: A }] }] : []),
       ],
     }),
-    footer: (current: number, total: number, size: { width: number }) => ({
-      margin: [40, 14, 40, 0],
+    footer: (current: number, total: number, sz: { width: number }) => (!L.footer.enabled || (cover && current === 1) ? null : {
+      margin: [side, 10, side, 0],
       stack: [
-        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: size.width - 80, y2: 0, lineWidth: 0.5, lineColor: LINE }] },
+        ...(L.footer.line ? [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: sz.width - 2 * side, y2: 0, lineWidth: 0.5, lineColor: LINE }] }] : []),
         { margin: [0, 5, 0, 0], columns: [
-          { width: '*', text: [b.footerText ? `${b.footerText}  ·  ` : '', `Stand ${fmtDateTime(now)}`, b.showLueg ? '  ·  erstellt mit LUEG' : ''], style: 'small' },
-          { width: 'auto', text: conf.toUpperCase(), bold: true, fontSize: 7.5, color: CONF_COLOR[meta.confidentiality] ?? NAVY, margin: [10, 0, 10, 0] },
-          { width: 'auto', text: `Seite ${current} von ${total}`, style: 'small' },
+          { width: '*', ...footerField(L.footer.left, current, total, 'left') },
+          { width: 'auto', ...footerField(L.footer.center, current, total, 'center'), margin: [10, 0, 10, 0] },
+          { width: '*', ...footerField(L.footer.right, current, total, 'right') },
         ] },
+        ...(productNote() ? [productNote()] : []),
       ],
     }),
     // Ueberschriften nie allein am Seitenende
     pageBreakBefore: (node: any) => !!node.headlineLevel && (node.startPosition?.verticalRatio ?? 0) > 0.82,
-    content: [
-      { text: meta.title, style: 'title' },
-      ...(meta.subtitle ? [{ text: meta.subtitle, style: 'subtitle' }] : []),
-      {
-        margin: [0, 10, 0, 6],
-        table: { widths: [90, '*'], body: facts.map(([k, v]) => [{ text: k, style: 'label' }, { text: v }]) },
-        layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 0 },
-      },
-      ...(b.issuerDetails ? [{ text: b.issuerDetails, style: 'small', margin: [0, 0, 0, 6] }] : []),
-      ...body,
-    ],
+    content: applyTableLayout([...coverPage, ...titleBlock, ...body], tableLayout(L.style.table, P), P),
   };
 }
 
@@ -150,7 +254,7 @@ export const zebra = {
 export function table(head: string[], rows: Content[][], widths: (number | string)[]): Content {
   return {
     table: { headerRows: 1, dontBreakRows: true, widths, body: [head.map((h) => ({ text: h, style: 'th' })), ...rows] },
-    layout: zebra,
+    layout: 'lueg-table',
     margin: [0, 2, 0, 6],
   };
 }

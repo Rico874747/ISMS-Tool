@@ -84,6 +84,8 @@ export async function copyTenantContent(db: Db, src: string, dst: string, opt: C
     counts[table] = n;
   }
 
+  if (opt.masterData) counts.report_layout = await copyReportLayouts(db, src, dst);
+
   if (opt.controls) {
     // Laufnummern weiterfuehren, damit neue Controls keine Nummern doppelt vergeben
     await db.query(`INSERT INTO ref_counter (tenant_id, prefix, last) SELECT $2, prefix, last FROM ref_counter WHERE tenant_id = $1 AND prefix = 'CTL'
@@ -108,4 +110,33 @@ async function sourceRows(db: Db, table: string, src: string, opt: CopyOptions):
       return q(`SELECT x.* FROM ${table} x JOIN checklist c ON c.id = x.checklist_id WHERE c.tenant_id = $1 AND c.is_template AND c.archived_at IS NULL`);
     default: return q(`SELECT * FROM ${table} WHERE tenant_id = $1`);
   }
+}
+
+/** Berichtsvorlagen samt Logos, Schriften und Zuordnung je Berichtsart uebernehmen (Datei-IDs in den Einstellungen umschreiben) */
+async function copyReportLayouts(db: Db, src: string, dst: string): Promise<number> {
+  const layouts = (await db.query(`SELECT * FROM report_layout WHERE tenant_id = $1`, [src])).rows;
+  if (!layouts.length) return 0;
+  const ids = new Map<string, string>();
+  for (const img of (await db.query(`SELECT * FROM report_image WHERE tenant_id = $1`, [src])).rows) {
+    const used = layouts.some((l) => JSON.stringify(l.settings).includes(img.id));
+    if (!used) continue;
+    const id = crypto.randomUUID();
+    ids.set(img.id, id);
+    await db.query(`INSERT INTO report_image (id, tenant_id, filename, mime_type, data, sha256, license_confirmed_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, dst, img.filename, img.mime_type, img.data, img.sha256, img.license_confirmed_at]);
+  }
+  const layoutIds = new Map<string, string>();
+  for (const l of layouts) {
+    let json = JSON.stringify(l.settings);
+    for (const [o, n] of ids) json = json.split(o).join(n);
+    const id = crypto.randomUUID();
+    layoutIds.set(l.id, id);
+    await db.query(`INSERT INTO report_layout (id, tenant_id, name, description, is_default, settings) VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (tenant_id, name) DO NOTHING`, [id, dst, l.name, l.description, l.is_default, json]);
+  }
+  for (const a of (await db.query(`SELECT * FROM report_layout_assignment WHERE tenant_id = $1`, [src])).rows) {
+    await db.query(`INSERT INTO report_layout_assignment (tenant_id, report_type, layout_id) SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM report_layout WHERE id = $3)
+      ON CONFLICT DO NOTHING`, [dst, a.report_type, layoutIds.get(a.layout_id)]);
+  }
+  return layouts.length;
 }

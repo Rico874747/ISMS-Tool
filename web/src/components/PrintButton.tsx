@@ -50,6 +50,8 @@ export function PrintButton({ type, params, disabled, variant = 'default', size 
   const [conf, setConf] = useState<string | null>(null);
   const [group, setGroup] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [layouts, setLayouts] = useState<{ value: string; label: string }[] | null>(null);
+  const [layoutId, setLayoutId] = useState<string | null>(null);
   const info = INFO[type];
 
   const show = async () => {
@@ -57,11 +59,18 @@ export function PrintButton({ type, params, disabled, variant = 'default', size 
     if (!conf) {
       try { setConf((await get<any>('/api/report-settings')).settings.default_confidentiality ?? 'internal'); } catch { setConf('internal'); }
     }
+    if (!layouts) {
+      try {
+        const d = await get<any>('/api/report-layouts');
+        setLayouts(d.layouts.map((l: any) => ({ value: l.id, label: l.is_default ? `${l.name} (Standard)` : l.name })));
+        setLayoutId(d.assignments[type] ?? d.layouts.find((l: any) => l.is_default)?.id ?? null);
+      } catch { setLayouts([]); }
+    }
   };
   const go = async () => {
     setBusy(true);
     try {
-      await openReport(type, { scope, confidentiality: conf, params: { ...params(), ...(type === 'measures' && group ? { group: 'responsible' } : {}) } });
+      await openReport(type, { scope, confidentiality: conf, params: { ...params(), ...(type === 'measures' && group ? { group: 'responsible' } : {}), ...(layoutId ? { layout_id: layoutId } : {}) } });
       setOpen(false);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   };
@@ -78,8 +87,9 @@ export function PrintButton({ type, params, disabled, variant = 'default', size 
             <Text size="xs" c="dimmed" mt={4}>{scope === 'detail' && info.detail ? `${info.summary}, ${info.detail}` : info.summary}</Text>
           </div>
           <Select label="Vertraulichkeit" data={CONFIDENTIALITY} value={conf} onChange={setConf} allowDeselect={false} />
+          {layouts && layouts.length > 1 && <Select label="Berichtsvorlage" data={layouts} value={layoutId} onChange={setLayoutId} allowDeselect={false} />}
           {type === 'measures' && <Switch label="nach Zuständigkeit gruppieren (für Pendenzensitzungen)" checked={group} onChange={(e) => setGroup(e.currentTarget.checked)} />}
-          <Text size="xs" c="dimmed">Logo, Herausgeber und Fusszeile stellst du unter Stammdaten › Berichte ein. Jeder Ausdruck wird protokolliert.</Text>
+          <Text size="xs" c="dimmed">Vorlagen mit Logos, Kopf- und Fusszeile stellst du unter Stammdaten › Berichte ein. Jeder Ausdruck wird protokolliert.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setOpen(false)}>Abbrechen</Button>
             <Button leftSection={<IconPrinter size={16} />} loading={busy} onClick={go}>PDF erstellen</Button>

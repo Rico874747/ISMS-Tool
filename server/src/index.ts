@@ -15,6 +15,7 @@ import { controlAttributeRoutes } from './routes/control-attributes.js';
 import { measureFilterRoutes } from './routes/measure-filters.js';
 import { bcmRoutes } from './routes/bcm.js';
 import { reportRoutes } from './routes/reports.js';
+import { reportLayoutRoutes } from './routes/report-layouts.js';
 import { biaRoutes } from './routes/bia.js';
 import { assetRoutes } from './routes/assets.js';
 import { catalogRoutes } from './routes/catalog.js';
@@ -67,6 +68,7 @@ async function main() {
   await app.register(hazardMatrixRoutes);
   await app.register(biaRoutes);
   await app.register(reportRoutes);
+  await app.register(reportLayoutRoutes);
   await app.register(aiRoutes);
 
   if (fs.existsSync(config.webDist)) {
