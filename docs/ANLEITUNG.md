@@ -149,6 +149,17 @@ Statt Claude kann auch ein lokales Modell genutzt werden (z.B. mit Ollama), dami
 
 ---
 
+## Aktualisieren
+
+Ein Doppelklick auf **update-windows.bat** bzw. **update-mac.command** holt den neuesten Stand von GitHub und startet LUEG neu. Die Datenbank wird automatisch auf den neuen Stand gebracht; Ihre Daten und die Datei `.env` bleiben erhalten. Das funktioniert auch in einem Ordner, der aus dem ZIP entpackt wurde: Beim ersten Lauf wird er einmalig mit GitHub verbunden.
+
+Einmalig vorbereiten (das Repository ist privat, daher ist eine Anmeldung bei GitHub nötig):
+
+- **Windows**: «Git for Windows» installieren (https://git-scm.com/download/win, Standardeinstellungen). Beim ersten Update öffnet sich ein Browserfenster für die Anmeldung bei GitHub; danach ist sie gespeichert.
+- **Mac**: Beim ersten Start bietet macOS die Installation der Entwicklerwerkzeuge (mit Git) an. Für die Anmeldung einmalig im Terminal `brew install --cask git-credential-manager` ausführen (Homebrew: https://brew.sh); beim ersten Update öffnet sich dann ebenfalls der Browser. Alternativ GitHub Desktop installieren und dort anmelden.
+
+Ohne Git geht es weiterhin von Hand: LUEG stoppen, neues ZIP in einen neuen Ordner entpacken, `.env` aus dem alten Ordner kopieren, Startskript ausführen. Die Daten liegen in einem eigenen Docker-Speicher und bleiben auch dabei erhalten.
+
 ## Teil E: Daten, Sicherung, Probleme
 
 **Wo sind die Daten?** In einem Docker-Speicher namens `isms-tool_isms-db`. Sie bleiben beim Stoppen und beim Aktualisieren erhalten.
