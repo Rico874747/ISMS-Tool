@@ -33,7 +33,7 @@ export const LABELS: Record<string, Record<string, string>> = {
   item_source: { requirement: 'Katalog', control: 'eigenes Control', measure: 'Massnahme', custom: 'eigener Prüfpunkt' },
   build_mode: { manual: 'manuell', rule: 'Filterregel', mixed: 'gemischt' },
   answer_status: { open: 'offen', done: 'beantwortet', skipped: 'übersprungen' },
-  hazard_origin: { best_practice: 'Best-Practice-Vorschlag', ai: 'KI-Vorschlag', manual: 'manuell' },
+  hazard_origin: { best_practice: 'Best-Practice-Vorschlag', keyword: 'Vorschlag aus Stichwörtern', ai: 'KI-Vorschlag', manual: 'manuell' },
   raci: { R: 'Responsible (Durchführung)', A: 'Accountable (Rechenschaft)', C: 'Consulted (Mitwirkung)', I: 'Informed (Information)' },
   tenant_structure: { group: 'Konzerngruppe', single: 'Einzelfirma' },
   engagement_status: { running: 'laufend', completed: 'abgeschlossen' },

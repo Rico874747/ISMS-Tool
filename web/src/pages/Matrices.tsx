@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActionIcon, Alert, Badge, Button, Chip, Group, Paper, Popover, ScrollArea, Select, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
 import { IconCheck, IconDownload, IconSparkles, IconX } from '@tabler/icons-react';
-import { post, put, run, useApi } from '../api';
+import { notifyOk, post, put, run, useApi } from '../api';
 import { useApp } from '../ctx';
 
 const cellBase: React.CSSProperties = { width: 24, minWidth: 24, height: 24, padding: 0, textAlign: 'center', cursor: 'pointer', borderLeft: '1px solid var(--mantine-color-gray-2)' };
@@ -28,7 +28,10 @@ export function HazardMatrix() {
   const toggle = (r: string, h: string) => canWrite && run(() => put('/api/hazard-matrix/cell', { requirement_id: r, hazard_id: h, on: !cells.has(`${r}|${h}`) }), reload);
   const decide = (decision: 'confirm' | 'reject', scope: { requirement_ids?: string[]; hazard_ids?: string[] }) =>
     run(() => post('/api/hazard-matrix/decide', { fw, decision, ...scope }), reload, decision === 'confirm' ? 'Bestätigt' : 'Verworfen');
-  const bestPractice = () => run(async () => { const r = await post('/api/hazard-matrix/best-practice', { fw }); return r; }, reload, 'Best-Practice-Vorschlag geladen');
+  const bestPractice = () => run(async () => {
+    const r = await post('/api/hazard-matrix/best-practice', { fw });
+    notifyOk(r.added ? `${r.added} Vorschläge geladen (${r.best_practice} Best Practice, Verknüpfung oder Referenz; ${r.keyword} aus Stichwörtern)` : 'Keine neuen Vorschläge');
+  }, reload);
   const reqIds = (data?.requirements ?? []).map((r: any) => r.id);
   const DecideButtons = ({ scope, n }: { scope: { requirement_ids?: string[]; hazard_ids?: string[] }; n: number }) => (!canWrite || !n ? null : (
     <Group gap={0} wrap="nowrap" justify="center">
@@ -47,14 +50,15 @@ export function HazardMatrix() {
             <Select size="xs" label="Gefährdungskatalog" data={(catalogs.data ?? []).map((c) => ({ value: c.id, label: c.name }))} value={cat} onChange={setCatalog} />
           </Group>
           <Group mt="lg">
-            {canWrite && data?.bestPracticeAvailable && <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={bestPractice}>Best-Practice-Vorschlag laden</Button>}
+            {canWrite && data?.bestPracticeAvailable && <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={bestPractice} title="ohne KI: ISO 27002, Verknüpfungen, Referenzen im Text, Stichwörter">Best-Practice-Vorschlag laden</Button>}
             {canWrite && open.length > 0 && <Button size="xs" variant="light" color="green" leftSection={<IconCheck size={14} />} onClick={() => decide('confirm', { requirement_ids: reqIds })}>Alle {open.length} Vorschläge bestätigen</Button>}
             {fw && <Button size="xs" variant="default" component="a" href={`/api/hazard-matrix.xlsx?fw=${fw}${cat ? `&catalog=${cat}` : ''}`} leftSection={<IconDownload size={14} />}>Excel</Button>}
           </Group>
         </Group>
         <Group gap="md" mt="xs">
           <Text size="xs"><Text span c="blue" fw={700}>●</Text> bestätigt</Text>
-          <Text size="xs"><Text span c="gray" fw={700}>○</Text> Vorschlag (Best Practice / KI), noch offen</Text>
+          <Text size="xs"><Text span c="gray" fw={700}>○</Text> Vorschlag (Best Practice, Verknüpfung, Referenz, KI), noch offen</Text>
+          <Text size="xs"><Text span c="orange" fw={700}>◌</Text> Vorschlag aus Stichwörtern, bitte prüfen</Text>
           <Text size="xs" c="dimmed">Zelle anklicken = manuell setzen oder entfernen</Text>
         </Group>
       </Paper>
@@ -89,8 +93,8 @@ export function HazardMatrix() {
                     {data.hazards.map((h: any) => {
                       const c = cells.get(`${r.id}|${h.id}`);
                       return (
-                        <Table.Td key={h.id} style={cellBase} onClick={() => toggle(r.id, h.id)} title={`${r.code} × ${h.code}${c ? (c.confirmed ? ' (bestätigt)' : ' (Vorschlag)') : ''}`}>
-                          {c && <Text span size="sm" c={c.confirmed ? 'blue' : 'gray'} fw={700}>{c.confirmed ? '●' : '○'}</Text>}
+                        <Table.Td key={h.id} style={cellBase} onClick={() => toggle(r.id, h.id)} title={`${r.code} × ${h.code}${c ? (c.confirmed ? ' (bestätigt)' : ' (Vorschlag)') : ''}${c?.basis ? `\nHerkunft: ${c.basis}` : ''}`}>
+                          {c && <Text span size="sm" c={c.confirmed ? 'blue' : c.origin === 'keyword' ? 'orange' : 'gray'} fw={700}>{c.confirmed ? '●' : c.origin === 'keyword' ? '◌' : '○'}</Text>}
                         </Table.Td>
                       );
                     })}

@@ -173,6 +173,10 @@ Menü «Assessments» › «Neues Assessment»: Titel, Katalog (z.B. IKT-Minimal
 - Der Reifegrad fliesst als Tier × 25 % in SoA und Erfüllungsmatrix ein.
 - Die BWL-Priorisierung und die Referenzen je Aktivität stehen im OSCAL-Katalog `ikt-minimalstandard-2023_de.oscal.json`. Für bereits importierte IKT-Kataloge diese Datei erneut importieren.
 
+### Gefährdungsmatrix: Vorschläge für alle Kataloge
+
+«Best-Practice-Vorschlag laden» funktioniert für jeden Katalog und ohne KI. LUEG sucht je Anforderung in dieser Reihenfolge: ISO 27002 bzw. ISO 27001 Anhang A direkt, verknüpfte Anforderungen (z.B. NIS-2 ↔ ISO 27002, auch bereits bestätigte Gefährdungen), Referenzen im Text (z.B. «ISO/IEC 27001:2022 A.5.9» im IKT-Minimalstandard), zuletzt Stichwörter je elementarer Gefährdung. Vorschläge aus Stichwörtern erscheinen orange (◌). Die Herkunft steht im Tooltip der Zelle. Alles bleibt offen, bis es bestätigt wird.
+
 ### Risikoanalysen und Risikomodelle
 
 **Risikoanalysen** (Stammdaten › Risikoanalysen): eine unternehmensweite Analyse (z.B. «Cyber-Risiken Muster AG») für die Berichterstattung an die Geschäftsleitung und beliebig viele fachspezifische für ein Produkt, Projekt, eine Applikation oder einen Prozess. Jedes Risiko gehört zu genau einer Risikoanalyse. Der Schalter **Standard-Risikoanalyse** legt fest, welche die Übersicht beim Start zeigt (genau eine). Auf der Übersicht und unter Risiken schalten Sie oben rechts zwischen den Risikoanalysen um.

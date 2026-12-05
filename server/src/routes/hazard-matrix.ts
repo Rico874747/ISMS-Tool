@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import ExcelJS from 'exceljs';
 import type { Db } from '../db.js';
 import { requireAuth, requireWrite, tx } from '../auth.js';
-import { ISO27002_2022_G0 } from '../hazards.js';
+import { suggestHazards } from '../hazard-suggest.js';
 
 /**
  * Mapping Katalog-Anforderung <-> Gefaehrdung (Matrix) und RACI-Matrix je Control.
@@ -17,7 +17,7 @@ async function matrixData(db: Db, fw: string, catalog: string | null, chapter: s
       LEFT JOIN LATERAL (SELECT * FROM requirement_text t WHERE t.requirement_id = q.id ORDER BY (t.language = 'de') DESC LIMIT 1) t ON true
      WHERE q.framework_version_id = $1 AND q.level = 'control' AND ($2::text IS NULL OR split_part(q.code, '.', 1) = $2) ORDER BY q.sort_order`, [fw, chapter])).rows;
   const hazards = (await db.query(`SELECT id, code, name, category FROM hazard WHERE hazard_catalog_id = $1`, [catalogId])).rows.sort((a, b) => natural(a.code, b.code));
-  const cells = requirements.length ? (await db.query(`SELECT ch.requirement_id, ch.hazard_id, ch.origin, ch.confirmed_at IS NOT NULL AS confirmed
+  const cells = requirements.length ? (await db.query(`SELECT ch.requirement_id, ch.hazard_id, ch.origin, ch.basis, ch.confirmed_at IS NOT NULL AS confirmed
       FROM control_hazard ch WHERE ch.requirement_id = ANY($1)`, [requirements.map((r) => r.id)])).rows : [];
   return { catalogId, requirements, hazards, cells };
 }
@@ -33,27 +33,29 @@ export async function hazardMatrixRoutes(app: FastifyInstance) {
       const d = await matrixData(db, q.fw!, q.catalog || null, q.chapter || null);
       const chapters = (await db.query(`SELECT q.code, t.title FROM requirement q LEFT JOIN LATERAL (SELECT * FROM requirement_text t WHERE t.requirement_id = q.id ORDER BY (t.language = 'de') DESC LIMIT 1) t ON true
         WHERE q.framework_version_id = $1 AND q.level <> 'control' AND q.parent_id IS NULL ORDER BY q.sort_order`, [q.fw])).rows;
-      return { ...d, chapters, bestPracticeAvailable: d.requirements.some((r) => ISO27002_2022_G0[r.code]) };
+      return { ...d, chapters, bestPracticeAvailable: d.requirements.length > 0 };
     });
   });
 
-  // Vorschlag nach Best Practice (ISO/IEC 27002:2022 -> BSI G 0) laden, unbestaetigt
+  // Vorschlag ohne KI laden (Best Practice ISO 27002, Verknuepfung, Referenz im Text, Stichwoerter), unbestaetigt
   app.post('/api/hazard-matrix/best-practice', { preHandler: [requireAuth, requireWrite] }, async (req) => {
     const { fw } = req.body as { fw: string };
     return tx(req, async (db) => {
-      const reqs = (await db.query(`SELECT id, code FROM requirement WHERE framework_version_id = $1 AND level = 'control'`, [fw])).rows;
       const hz = new Map((await db.query(`SELECT h.id, h.code FROM hazard h JOIN hazard_catalog c ON c.id = h.hazard_catalog_id AND c.code = 'BSI-G0'`)).rows.map((h) => [h.code, h.id]));
-      let n = 0;
-      for (const r of reqs) {
-        for (const [i, g] of (ISO27002_2022_G0[r.code] ?? []).entries()) {
-          const hid = hz.get(`G 0.${g}`);
+      const sugg = await suggestHazards(db, fw);
+      const stats = { added: 0, requirements: sugg.size, best_practice: 0, keyword: 0 };
+      for (const [reqId, list] of sugg) {
+        for (const x of list) {
+          const hid = hz.get(`G 0.${x.hazard}`);
           if (!hid) continue;
-          const res = await db.query(`INSERT INTO control_hazard (tenant_id, requirement_id, hazard_id, origin, weight) VALUES (current_tenant(),$1,$2,'best_practice',$3)
-            ON CONFLICT (requirement_id, hazard_id) WHERE requirement_id IS NOT NULL DO NOTHING`, [r.id, hid, i === 0 ? 3 : i === 1 ? 2 : 1]);
-          n += res.rowCount ?? 0;
+          const res = await db.query(`INSERT INTO control_hazard (tenant_id, requirement_id, hazard_id, origin, weight, basis) VALUES (current_tenant(),$1,$2,$3,$4,$5)
+            ON CONFLICT (requirement_id, hazard_id) WHERE requirement_id IS NOT NULL DO NOTHING`, [reqId, hid, x.origin, x.weight, x.basis]);
+          const n = res.rowCount ?? 0;
+          stats.added += n;
+          stats[x.origin] += n;
         }
       }
-      return { added: n };
+      return stats;
     });
   });
 
