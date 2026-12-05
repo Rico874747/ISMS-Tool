@@ -33,7 +33,8 @@ export function App() {
         <Route path="/controls" element={<Controls />} />
         <Route path="/controls/:id" element={<ControlDetail />} />
         <Route path="/kataloge" element={<Catalogs />} />
-        <Route path="/umsetzung" element={<Matrix />} />
+        <Route path="/erfuellungsmatrix" element={<Matrix />} />
+        <Route path="/umsetzung" element={<Navigate to="/erfuellungsmatrix" replace />} />
         <Route path="/interviews" element={<Interviews />} />
         <Route path="/interviews/t/:tab" element={<Interviews />} />
         <Route path="/interviews/:id" element={<InterviewMask />} />

@@ -5,7 +5,7 @@ import { requireAuth, requireWrite, tx } from '../auth.js';
 /**
  * Katalog-Controls (Datenmodell-Doc, Abschnitt B):
  * Anforderungen 1:1 als Controls uebernehmen, Anwendbarkeitsregeln je Schutzobjekt-Gruppe,
- * direkte Zuordnung «ISO x.y» zu einem Schutzobjekt, Umsetzungsmatrix.
+ * direkte Zuordnung «ISO x.y» zu einem Schutzobjekt, Erfüllungsmatrix.
  */
 
 const TEXT_JOIN = `LEFT JOIN LATERAL (SELECT * FROM requirement_text t WHERE t.requirement_id = q.id ORDER BY (t.language = 'de') DESC LIMIT 1) t ON true`;
@@ -163,7 +163,7 @@ export async function controlCatalogRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Umsetzungsmatrix Schutzobjekte x Controls (Heatmap).
+   * Erfüllungsmatrix Schutzobjekte x Controls (Heatmap).
    * Filter: fw (Katalogversion), chapter, group (asset_group_id), le, only_catalog
    */
   app.get('/api/implementation-matrix', { preHandler: requireAuth }, async (req) => {

@@ -115,7 +115,7 @@ Die Normtexte sind urheberrechtlich geschützt und deshalb nicht im Tool enthalt
 - **Am Schutzobjekt** › **Control zuordnen**: «Aus Katalog» nach Nummer suchen (z.B. 8.13). Fehlt das Control noch, wird es angelegt. Die Tabelle zeigt Normnummer, Status, Erfüllungsgrad, Akzeptanzkriterium und Herkunft (manuell, Regel).
 - **Vorschläge aus Regeln** erscheinen am Schutzobjekt: übernehmen oder begründet als nicht anwendbar festhalten.
 - **Am Control** › **Anwendbarkeitsregeln**: Gruppe, optional Klasse und Mindest-Schutzbedarf, Modus «Vorschlag» oder «Pflicht». Pflicht ordnet automatisch zu, auch später erfasste Schutzobjekte. Mit «Auf mehrere Schutzobjekte ausrollen» ordnen Sie viele Objekte auf einmal zu.
-- **Umsetzungsmatrix**: Controls × Schutzobjekte als Heatmap, filterbar nach Katalog, Kapitel und Gruppe. Klick auf ein leeres Feld ordnet zu.
+- **Erfüllungsmatrix**: Controls × Schutzobjekte als Heatmap, filterbar nach Katalog, Kapitel und Gruppe. Klick auf ein leeres Feld ordnet zu.
 - In **Kataloge und SoA** zeigt die Spalte **Schutzobjekte** je Anforderung, an wie vielen Objekten sie umgesetzt ist und den durchschnittlichen Erfüllungsgrad.
 
 ### Controls filtern

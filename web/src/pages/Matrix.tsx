@@ -38,7 +38,7 @@ export function Matrix() {
 
   return (
     <Stack>
-      <div><Title order={2}>Umsetzungsmatrix</Title>
+      <div><Title order={2}>Erfüllungsmatrix</Title>
         <Text size="sm" c="dimmed">Controls je Schutzobjekt mit Erfüllungsgrad. Klick auf ein Feld mit Punkt (Regel-Vorschlag) oder ein leeres Feld ordnet das Control zu, Klick auf ein farbiges Feld öffnet das Schutzobjekt.</Text></div>
       <Group>
         <Select w={260} label="Katalog" placeholder="alle Controls" clearable data={fws.map((f) => ({ value: f.id, label: `${f.name} (${f.version})` }))} value={fw || null} onChange={(v) => set('fw', v ?? '')} />

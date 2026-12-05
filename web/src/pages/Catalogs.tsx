@@ -44,7 +44,7 @@ export function Catalogs() {
             </Group>
             <Group>
               {canWrite && <Button variant="light" leftSection={<IconWand size={16} />} onClick={() => setAdopting(true)}>Als Controls übernehmen</Button>}
-              <Button variant="default" leftSection={<IconGridDots size={16} />} onClick={() => nav(`/umsetzung?fw=${fw}`)}>Umsetzungsmatrix</Button>
+              <Button variant="default" leftSection={<IconGridDots size={16} />} onClick={() => nav(`/erfuellungsmatrix?fw=${fw}`)}>Erfüllungsmatrix</Button>
               <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href={`/api/frameworks/${fw}/soa.xlsx${leQuery}`}>SoA als Excel</Button>
             </Group>
           </Group>

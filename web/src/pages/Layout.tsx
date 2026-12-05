@@ -13,7 +13,7 @@ const NAV = [
   { to: '/schutzobjekte', label: 'Schutzobjekte', icon: IconBox },
   { to: '/risiken', label: 'Risiken', icon: IconAlertTriangle },
   { to: '/controls', label: 'Controls', icon: IconShieldCheck },
-  { to: '/umsetzung', label: 'Umsetzungsmatrix', icon: IconGridDots },
+  { to: '/erfuellungsmatrix', label: 'Erfüllungsmatrix', icon: IconGridDots },
   { to: '/interviews', label: 'Interviews', icon: IconMessages },
   { to: '/gefaehrdungsmatrix', label: 'Gefährdungsmatrix', icon: IconTable },
   { to: '/massnahmen', label: 'Massnahmen', icon: IconChecklist },
