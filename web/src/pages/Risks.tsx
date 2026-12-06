@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Button, Group, Paper, Stack, Table, Text, TextInput, Title, SegmentedControl } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -33,7 +34,7 @@ export function Risks() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Risiken</Title>
+        <PageTitle>Risiken</PageTitle>
         <Group>
           <RiskViewSelect value={viewId} onChange={setView2} all />
           <PrintButton type="risk_report" params={() => ({ view: viewId, le })} />

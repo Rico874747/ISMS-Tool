@@ -22,11 +22,14 @@ import { InterviewMask } from './pages/InterviewMask';
 import { ChecklistEditor } from './pages/ChecklistEditor';
 import { HazardMatrix } from './pages/Matrices';
 import { BiaDetail, BiaList } from './pages/Bia';
+import { Settings } from './pages/Settings';
+import { UiProvider } from './ui';
 
 export function App() {
   const { me } = useApp();
   if (!me) return <Routes><Route path="*" element={<Login />} /></Routes>;
   return (
+    <UiProvider>
     <Layout>
       <Routes>
         <Route path="/" element={<Dashboard />} />
@@ -54,10 +57,12 @@ export function App() {
         <Route path="/gefaehrdungsmatrix" element={<HazardMatrix />} />
         <Route path="/massnahmen" element={<Measures />} />
         <Route path="/stammdaten/:tab?" element={<MasterData />} />
+        <Route path="/einstellungen/:tab?" element={<Settings />} />
         <Route path="/verwaltung" element={<Admin />} />
         <Route path="/verwaltung/ki" element={<AiSettings />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Layout>
+    </UiProvider>
   );
 }

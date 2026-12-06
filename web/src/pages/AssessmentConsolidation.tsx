@@ -132,7 +132,7 @@ function MultiRadar({ axes, rows, areas, size = 340 }: { axes: string[]; rows: a
   ];
   return (
     <Stack gap={2} align="center">
-      <div dangerouslySetInnerHTML={{ __html: radarMultiSvg(axes, series, size) }} />
+      <div className="lueg-chart" dangerouslySetInnerHTML={{ __html: radarMultiSvg(axes, series, size) }} />
       <Group gap="md">{series.map((s) => <Text key={s.label} size="xs"><span style={{ color: s.color }}>{s.dash ? '┄' : '■'}</span> {s.label}</Text>)}</Group>
     </Stack>
   );

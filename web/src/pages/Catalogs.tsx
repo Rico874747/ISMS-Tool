@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Alert, Anchor, Badge, Button, Checkbox, FileInput, Group, Menu, Modal, MultiSelect, Paper, Progress, Radio, Select, Stack, Switch, Table, Text, TextInput, Title, List, Tooltip } from '@mantine/core';
 import { IconDownload, IconGridDots, IconUpload, IconWand } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
@@ -28,7 +29,7 @@ export function Catalogs() {
   return (
     <Stack>
       <Group justify="space-between">
-        <div><Title order={2}>Kataloge und Anwendbarkeitserklärung (SoA)</Title>
+        <div><PageTitle>Kataloge und Anwendbarkeitserklärung (SoA)</PageTitle>
           <Text size="sm" c="dimmed">Normen und Regelwerke sind Daten: Sie importieren Ihre lizenzierte Ausgabe im Standardformat OSCAL (JSON, XML, OSCAL-Tabelle) oder als Excel-Datei mit Importprofil.</Text></div>
         <Group>
           <Button variant="default" leftSection={<IconDownload size={16} />} component="a" href="/api/catalog/template.xlsx">OSCAL-Vorlage</Button>
@@ -73,7 +74,7 @@ export function Catalogs() {
                   <Table.Td w={140} style={{ whiteSpace: "nowrap" }}><StatusBadge status={r.derived_status} /></Table.Td>
                 </Table.Tr>
               ) : (
-                <Table.Tr key={r.id}><Table.Td colSpan={7} bg="gray.1"><Text size="sm" fw={700}>{r.code} {r.title}</Text></Table.Td></Table.Tr>
+                <Table.Tr key={r.id}><Table.Td colSpan={7} bg="var(--mantine-color-default-hover)"><Text size="sm" fw={700}>{r.code} {r.title}</Text></Table.Td></Table.Tr>
               ))}
             </Table.Tbody>
           </Table>

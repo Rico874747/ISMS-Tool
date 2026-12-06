@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Grid, Group, Modal, NumberInput, Paper, PasswordInput, Radio, Select, SimpleGrid, Stack, Stepper, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { IconBuildingCommunity, IconBuildingStore, IconPlus, IconTemplate, IconTrash } from '@tabler/icons-react';
 import { useSearchParams } from 'react-router-dom';
@@ -22,7 +23,7 @@ export function Admin() {
   const [pw, setPw] = useState<any>({});
   return (
     <Stack>
-      <Title order={2}>Benutzer und Mandanten</Title>
+      <PageTitle>Benutzer und Mandanten</PageTitle>
       <Grid>
         {isAdmin && <Grid.Col span={{ base: 12, lg: 7 }}>
           <Paper withBorder p="md">

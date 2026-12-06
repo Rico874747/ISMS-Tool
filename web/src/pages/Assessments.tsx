@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { IconChartRadar, IconListCheck, IconStack2 } from '@tabler/icons-react';
+import { PageTitle } from '../components/PageTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ActionIcon, Alert, Autocomplete, Badge, Box, Button, FileButton, Group, Modal, MultiSelect, NumberInput, Paper, Progress, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip,
@@ -23,11 +25,11 @@ export function Assessments() {
   const nav = useNavigate();
   return (
     <Stack>
-      <Title order={2}>Assessments</Title>
+      <PageTitle>Assessments</PageTitle>
       <Tabs value={tab ?? 'liste'} onChange={(v) => nav(v === 'liste' ? '/assessments' : `/assessments/t/${v}`)} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="liste">Assessments</Tabs.Tab>
-          <Tabs.Tab value="konsolidierung">Konsolidierungen</Tabs.Tab>
+          <Tabs.Tab value="liste" leftSection={<IconListDetails size={14} />}>Assessments</Tabs.Tab>
+          <Tabs.Tab value="konsolidierung" leftSection={<IconStack2 size={14} />}>Konsolidierungen</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="liste" pt="md"><AssessmentList /></Tabs.Panel>
         <Tabs.Panel value="konsolidierung" pt="md"><Consolidations /></Tabs.Panel>
@@ -183,8 +185,8 @@ export function AssessmentDetail() {
 
       <Tabs value={tab ?? 'bewertung'} onChange={(v) => nav(v === 'bewertung' ? `/assessments/${id}` : `/assessments/${id}/${v}`, { replace: true })} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="bewertung">Bewertung</Tabs.Tab>
-          <Tabs.Tab value="resultate">Resultate</Tabs.Tab>
+          <Tabs.Tab value="bewertung" leftSection={<IconListCheck size={14} />}>Bewertung</Tabs.Tab>
+          <Tabs.Tab value="resultate" leftSection={<IconChartRadar size={14} />}>Resultate</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="bewertung" pt="md"><RatingTable id={id!} data={m.data} canWrite={canWrite} onSaved={m.reload} /></Tabs.Panel>
         <Tabs.Panel value="resultate" pt="md"><Results id={id!} data={m.data} canWrite={canWrite} onSaved={m.setData} /></Tabs.Panel>
@@ -224,7 +226,7 @@ function RatingTable({ id, data, canWrite, onSaved }: { id: string; data: any; c
             if (!items.length) return null;
             return (
               <Box key={c.code} mb="sm">
-                <Group justify="space-between" bg="gray.1" px={6} py={3}>
+                <Group justify="space-between" bg="var(--mantine-color-default-hover)" px={6} py={3}>
                   <Text size="sm" fw={600}>{c.code !== f.code ? `${c.code} ` : ''}{c.title}</Text>
                   <Text size="xs">Ist {fmt(c.ist)} · Soll {fmt(c.soll)} · {c.rated + c.na}/{c.total} bewertet</Text>
                 </Group>
@@ -283,7 +285,7 @@ function RatingRow({ id, it, tierOpts, canWrite, onSaved, onDetail }: { id: stri
 function Radar({ axes, size = 340 }: { axes: { label: string; ist: number | null; avg: number | null; soll: number }[]; size?: number }) {
   return (
     <Stack gap={2} align="center">
-      <div dangerouslySetInnerHTML={{ __html: radarSvg(axes, size) }} />
+      <div className="lueg-chart" dangerouslySetInnerHTML={{ __html: radarSvg(axes, size) }} />
       <Group gap="md">
         <Text size="xs"><span style={{ color: '#1c7ed6' }}>■</span> Ist</Text>
         <Text size="xs"><span style={{ color: '#868e96' }}>┄</span> Ø</Text>

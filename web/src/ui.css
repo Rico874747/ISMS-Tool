@@ -1,0 +1,10 @@
+/* Dichte «kompakt»: kleinere Abstaende */
+html[data-density='compact'] {
+  --mantine-spacing-xs: 0.4rem;
+  --mantine-spacing-sm: 0.55rem;
+  --mantine-spacing-md: 0.75rem;
+  --mantine-spacing-lg: 1rem;
+  --mantine-spacing-xl: 1.4rem;
+}
+/* Netzdiagramme und andere Grafiken mit dunkler Schrift bleiben im Dunkelmodus lesbar */
+[data-mantine-color-scheme='dark'] .lueg-chart { background: #f8f9fa; border-radius: 8px; padding: 4px; }

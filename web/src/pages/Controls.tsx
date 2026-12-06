@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Button, Group, Paper, Progress, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -26,7 +27,7 @@ export function Controls() {
   return (
     <Stack>
       <Group justify="space-between">
-        <div><Title order={2}>Controls</Title><Text size="sm" c="dimmed">Eigene Controls, einmal definiert, pro Schutzobjekt umgesetzt und auf beliebige Normanforderungen gemappt.</Text></div>
+        <div><PageTitle>Controls</PageTitle><Text size="sm" c="dimmed">Eigene Controls, einmal definiert, pro Schutzobjekt umgesetzt und auf beliebige Normanforderungen gemappt.</Text></div>
         {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Neues Control</Button>}
       </Group>
       <Paper withBorder p="sm">

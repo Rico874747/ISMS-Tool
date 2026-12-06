@@ -232,7 +232,7 @@ function RuleModal({ checklistId, initial, fws, sources, onClose, onApplied }: {
           </Stack>
         </Grid.Col>
         <Grid.Col span={6}>
-          <Paper withBorder p="sm" bg="gray.0">
+          <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
             <Text size="sm" fw={500}>Vorschau: {preview ? `${preview.count} Treffer, davon ${preview.new} neu` : '…'}</Text>
             <ScrollArea h={380} mt="xs">
               {(preview?.hits ?? []).map((h: any) => <Text key={h.requirement_id ?? h.control_id} size="xs"><Text span ff="monospace" size="xs">{h.code}</Text> {h.title}</Text>)}

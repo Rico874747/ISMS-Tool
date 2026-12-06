@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ActionIcon, Alert, Badge, Button, Checkbox, Grid, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title, Tooltip,
@@ -33,7 +34,7 @@ export function BiaList() {
   return (
     <Stack>
       <Group justify="space-between">
-        <div><Title order={2}>Business Impact Analyse</Title>
+        <div><PageTitle>Business Impact Analyse</PageTitle>
           <Text size="sm" c="dimmed">Je Geschäftsprozess: beschreiben, Ressourcen, Schaden über die Zeit, MTPD/RTO/RPO/MBCO, Notfallmassnahmen, Freigabe</Text></div>
         <Group>
           <PrintButton type="bia_overview" params={() => ({})} disabled={!rows.length} />
@@ -477,7 +478,7 @@ function StepEmergency({ data, id, ro, reload, personOpts, next }: StepProps) {
         <Text size="sm" c="dimmed" mb="sm">Was ist im Ereignisfall zu tun, durch wen und bis wann? Dieser Ablauf erscheint im BIA-Bericht als Auszug für das Notfallhandbuch.</Text>
         <SimpleGrid cols={{ base: 1, md: 2, xl: 4 }}>
           {phases.map((ph) => (
-            <Paper key={ph.value} withBorder p="sm" bg="gray.0">
+            <Paper key={ph.value} withBorder p="sm" bg="var(--mantine-color-default-hover)">
               <Group justify="space-between" mb={6}><Text fw={600} size="sm">{ph.label}</Text>
                 {!ro && <ActionIcon size="sm" variant="light" onClick={() => setSt({ phase: ph.value })} aria-label={`${ph.label} hinzufügen`}><IconPlus size={14} /></ActionIcon>}</Group>
               <Stack gap={6}>

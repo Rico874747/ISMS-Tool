@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   ActionIcon, Alert, Autocomplete, Badge, Button, Code, Grid, Group, Modal, Paper, PasswordInput, Radio, SegmentedControl, Select, Stack, Switch, Table, Text,
   TextInput, Textarea, Title, Tooltip,
@@ -92,7 +93,7 @@ export function AiSettings() {
 
   return (
     <Stack>
-      <Title order={2}>KI-Einstellungen</Title>
+      <PageTitle>KI-Einstellungen</PageTitle>
       <Alert color={eff.enabled ? 'teal' : 'gray'} icon={eff.enabled ? <IconCircleCheck /> : <IconCircleX />}
         title={eff.enabled ? `KI aktiv für ${me.tenant?.name ?? 'diesen Mandanten'}` : `KI aus für ${me.tenant?.name ?? 'diesen Mandanten'}`}>
         {eff.enabled ? <>Vorschläge kommen von <b>{eff.name}</b>{eff.model ? <> mit Modell <Code>{eff.model}</Code></> : null}. Eine Person entscheidet immer über die Übernahme.</>

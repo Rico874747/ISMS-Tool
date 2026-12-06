@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { IconBuilding, IconCategory, IconChartDots, IconFileDescription, IconFlame, IconGridPattern, IconHierarchy, IconLifebuoy, IconReportAnalytics, IconShieldLock, IconTags, IconUsersGroup } from '@tabler/icons-react';
+import { PageTitle } from '../components/PageTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Anchor, Button, Grid, Group, NumberInput, Paper, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { useApi, put, run } from '../api';
@@ -18,21 +20,21 @@ export function MasterData() {
   const single = me?.tenant?.structure === 'single';
   return (
     <Stack>
-      <Title order={2}>Stammdaten</Title>
+      <PageTitle>Stammdaten</PageTitle>
       <Tabs value={tab ?? 'profil'} onChange={(v) => nav(`/stammdaten/${v}`)} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="profil">Unternehmensprofil</Tabs.Tab>
-          <Tabs.Tab value="organisation">Organisation</Tabs.Tab>
-          <Tabs.Tab value="rollen">Rollen</Tabs.Tab>
-          <Tabs.Tab value="raci">RACI-Matrix</Tabs.Tab>
-          <Tabs.Tab value="schutzobjekte">Schutzobjekt-Klassen</Tabs.Tab>
-          <Tabs.Tab value="risikomodell">Risikomodell</Tabs.Tab>
-          <Tabs.Tab value="risikoanalysen">Risikoanalysen</Tabs.Tab>
-          <Tabs.Tab value="kataloge">Gefährdungen und Szenarien</Tabs.Tab>
-          <Tabs.Tab value="bcm">BCM</Tabs.Tab>
-          <Tabs.Tab value="klassifizierung">Klassifizierung</Tabs.Tab>
-          <Tabs.Tab value="attribute">Attribute</Tabs.Tab>
-          <Tabs.Tab value="berichte">Berichte</Tabs.Tab>
+          <Tabs.Tab value="profil" leftSection={<IconBuilding size={14} />}>Unternehmensprofil</Tabs.Tab>
+          <Tabs.Tab value="organisation" leftSection={<IconHierarchy size={14} />}>Organisation</Tabs.Tab>
+          <Tabs.Tab value="rollen" leftSection={<IconUsersGroup size={14} />}>Rollen</Tabs.Tab>
+          <Tabs.Tab value="raci" leftSection={<IconGridPattern size={14} />}>RACI-Matrix</Tabs.Tab>
+          <Tabs.Tab value="schutzobjekte" leftSection={<IconCategory size={14} />}>Schutzobjekt-Klassen</Tabs.Tab>
+          <Tabs.Tab value="risikomodell" leftSection={<IconChartDots size={14} />}>Risikomodell</Tabs.Tab>
+          <Tabs.Tab value="risikoanalysen" leftSection={<IconReportAnalytics size={14} />}>Risikoanalysen</Tabs.Tab>
+          <Tabs.Tab value="kataloge" leftSection={<IconFlame size={14} />}>Gefährdungen und Szenarien</Tabs.Tab>
+          <Tabs.Tab value="bcm" leftSection={<IconLifebuoy size={14} />}>BCM</Tabs.Tab>
+          <Tabs.Tab value="klassifizierung" leftSection={<IconShieldLock size={14} />}>Klassifizierung</Tabs.Tab>
+          <Tabs.Tab value="attribute" leftSection={<IconTags size={14} />}>Attribute</Tabs.Tab>
+          <Tabs.Tab value="berichte" leftSection={<IconFileDescription size={14} />}>Berichte</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="organisation" pt="md">
           <Stack>

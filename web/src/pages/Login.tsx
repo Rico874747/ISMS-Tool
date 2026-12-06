@@ -49,7 +49,7 @@ export function Login() {
     const match = (t: Tenant) => !q || t.name.toLowerCase().includes(q.toLowerCase());
     const lastT = tenants.find((t) => t.id === last);
     return (
-      <Center h="100vh" bg="gray.1">
+      <Center h="100vh" bg="var(--mantine-color-default-hover)">
         <Paper withBorder shadow="sm" p="xl" w={480}>
           <Stack gap="sm">
             {header}
@@ -95,7 +95,7 @@ export function Login() {
   }
 
   return (
-    <Center h="100vh" bg="gray.1">
+    <Center h="100vh" bg="var(--mantine-color-default-hover)">
       <Paper withBorder shadow="sm" p="xl" w={380}>
         <form onSubmit={submit}>
           <Stack>

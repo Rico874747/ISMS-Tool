@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { IconBrush, IconLayoutBottombar, IconLayoutList, IconLayoutNavbar, IconPageBreak } from '@tabler/icons-react';
 import {
   ActionIcon, Badge, Button, Checkbox, ColorInput, FileButton, Grid, Group, Image, Loader, Modal, NavLink, NumberInput, Paper, ScrollArea, SegmentedControl, Slider,
   Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Title, Tooltip,
@@ -69,7 +70,7 @@ function FileSlot({ layoutId, slot, title, hint, meta, canWrite, onSaved, height
       </Group>
       {hint && <Text size="xs" c="dimmed" mb="xs">{hint}</Text>}
       {!font && (
-        <Paper bg="gray.0" h={96} p="xs" style={{ display: 'flex', alignItems: 'center', justifyContent: slot === 'logo_left' ? 'flex-start' : 'flex-end' }}>
+        <Paper bg="var(--mantine-color-default-hover)" h={96} p="xs" style={{ display: 'flex', alignItems: 'center', justifyContent: slot === 'logo_left' ? 'flex-start' : 'flex-end' }}>
           {meta ? <Image src={`/api/report-layouts/${layoutId}/files/${slot}?v=${meta.id}`} h={Math.round((height ?? 38) * 1.0)} w="auto" maw="100%" fit="contain" alt={title} />
             : <Text size="sm" c="dimmed">kein Logo</Text>}
         </Paper>
@@ -174,11 +175,11 @@ function LayoutEditor({ layout, assets, meta, canWrite, onSaved }: { layout: any
           </Group>
           <Tabs defaultValue="seite" keepMounted={false}>
             <Tabs.List>
-              <Tabs.Tab value="seite">Seite & Deckblatt</Tabs.Tab>
-              <Tabs.Tab value="kopf">Kopfzeile</Tabs.Tab>
-              <Tabs.Tab value="fuss">Fusszeile</Tabs.Tab>
-              <Tabs.Tab value="gestaltung">Gestaltung</Tabs.Tab>
-              <Tabs.Tab value="inhalte">Inhalte</Tabs.Tab>
+              <Tabs.Tab value="seite" leftSection={<IconPageBreak size={14} />}>Seite & Deckblatt</Tabs.Tab>
+              <Tabs.Tab value="kopf" leftSection={<IconLayoutNavbar size={14} />}>Kopfzeile</Tabs.Tab>
+              <Tabs.Tab value="fuss" leftSection={<IconLayoutBottombar size={14} />}>Fusszeile</Tabs.Tab>
+              <Tabs.Tab value="gestaltung" leftSection={<IconBrush size={14} />}>Gestaltung</Tabs.Tab>
+              <Tabs.Tab value="inhalte" leftSection={<IconLayoutList size={14} />}>Inhalte</Tabs.Tab>
             </Tabs.List>
 
             <Tabs.Panel value="seite" pt="sm">

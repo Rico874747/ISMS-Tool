@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { IconMessages, IconTemplate } from '@tabler/icons-react';
+import { PageTitle } from '../components/PageTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Group, Modal, MultiSelect, Paper, Progress, Select, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { IconPlus, IconListCheck } from '@tabler/icons-react';
@@ -15,11 +17,11 @@ export function Interviews() {
   const nav = useNavigate();
   return (
     <Stack>
-      <Title order={2}>Interviews</Title>
+      <PageTitle>Interviews</PageTitle>
       <Tabs value={tab ?? 'liste'} onChange={(v) => nav(v === 'liste' ? '/interviews' : `/interviews/t/${v}`)} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="liste">Interviews</Tabs.Tab>
-          <Tabs.Tab value="vorlagen">Checklisten-Vorlagen</Tabs.Tab>
+          <Tabs.Tab value="liste" leftSection={<IconMessages size={14} />}>Interviews</Tabs.Tab>
+          <Tabs.Tab value="vorlagen" leftSection={<IconTemplate size={14} />}>Checklisten-Vorlagen</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="liste" pt="md"><InterviewList /></Tabs.Panel>
         <Tabs.Panel value="vorlagen" pt="md"><Templates /></Tabs.Panel>

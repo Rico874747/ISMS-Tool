@@ -210,7 +210,7 @@ export function InterviewMask() {
                 </>}
                 <MeasureFields m={form.measures[0]} personOpts={personOpts} canWrite={canWrite} onChange={(p) => updMeasure(0, p)} onNewPerson={() => setNewPerson(0)} />
                 {form.measures.slice(1).map((m, j) => (
-                  <Paper key={m.id ?? `n${j}`} withBorder p="sm" mt="sm" bg="gray.0">
+                  <Paper key={m.id ?? `n${j}`} withBorder p="sm" mt="sm" bg="var(--mantine-color-default-hover)">
                     <Group justify="space-between" mb={4}><Text size="sm" fw={500}>Massnahme {j + 2}</Text>
                       {canWrite && <ActionIcon size="sm" variant="subtle" color="red" aria-label="Massnahme entfernen" onClick={() => upd({ measures: form.measures.filter((_, k) => k !== j + 1) })}><IconTrash size={14} /></ActionIcon>}</Group>
                     <Textarea autosize minRows={2} readOnly={!canWrite} placeholder="Beschreibung" value={m.description} onChange={(e) => updMeasure(j + 1, { description: e.currentTarget.value })} />

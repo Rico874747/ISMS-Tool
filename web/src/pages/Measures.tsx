@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ActionIcon, Badge, Button, Group, Modal, Paper, Progress, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconPencil, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useSearchParams } from 'react-router-dom';
@@ -71,7 +72,7 @@ export function Measures() {
   return (
     <Stack>
       <Group justify="space-between">
-        <div><Title order={2}>Massnahmen</Title><Text size="sm" c="dimmed">Massnahmen aus Risiken, Controls, Audits und Interviews mit Zuständigen und Terminen</Text></div>
+        <div><PageTitle>Massnahmen</PageTitle><Text size="sm" c="dimmed">Massnahmen aus Risiken, Controls, Audits und Interviews mit Zuständigen und Terminen</Text></div>
         <Group>
           <PrintButton type="measures" disabled={!rows.length} params={() => ({ ids: rows.map((m) => m.id), filterLabel: filterLabel(), le })} />
           {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit({ legal_entity_id: le, status: 'open', priority: '2', source: 'own', type: 'improvement' })}>Neue Massnahme</Button>}

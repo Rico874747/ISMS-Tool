@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ActionIcon, Alert, Badge, Button, Chip, Group, Paper, Popover, ScrollArea, Select, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
 import { IconCheck, IconDownload, IconSparkles, IconX } from '@tabler/icons-react';
 import { notifyOk, post, put, run, useApi } from '../api';
@@ -40,7 +41,7 @@ export function HazardMatrix() {
     </Group>));
   return (
     <Stack>
-      <Title order={2}>Gefährdungsmatrix</Title>
+      <PageTitle>Gefährdungsmatrix</PageTitle>
       <Text size="sm" c="dimmed">Welche Gefährdungen adressiert ein Control? Die Zuordnung liefert die Gefährdungs-Vorschläge in der Interview-Maske. Vorschläge gelten erst nach Bestätigung; die Kataloge selbst bleiben unverändert.</Text>
       <Paper withBorder p="sm">
         <Group justify="space-between">

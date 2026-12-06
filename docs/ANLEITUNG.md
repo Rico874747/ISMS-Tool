@@ -237,6 +237,16 @@ Unter **Stammdaten › Berichte** legen Sie fest, wie die Berichte eines Mandant
 
 Vertraulichkeit (Vorgabe) und die Bezeichnung der Unterschriftsfelder gelten für alle Vorlagen. Neue Mandanten aus einer Vorlage übernehmen deren Berichtsvorlagen samt Logos.
 
+#### Einstellungen und Oberfläche anpassen
+
+Alle Einstellungen sind im Menü **Einstellungen** gebündelt (Zahnrad unten in der Menüleiste, oder oben rechts im Benutzermenü › «Darstellung und Menü»).
+
+- **Darstellung**: Thema **Hell**, **Dunkel**, **wie das System** oder **nach Sonnenstand** (tagsüber hell, nach Sonnenuntergang dunkel). Für den Sonnenstand wählen Sie einen Ort (z.B. Bern) oder geben Breiten- und Längengrad ein; die Zeiten werden lokal berechnet, ohne Internetdienst. Ausserdem Dichte (normal/kompakt) und Schriftgrösse.
+- **Menü**: Menüleiste mit Icons und Namen, nur Icons oder automatisch (klappt beim Darüberfahren auf). Jede Funktion lässt sich für sich ein- und ausblenden, mit dem Stern als **Favorit** oben anheften und in der Reihenfolge verschieben. Diese Einstellungen gelten nur für Sie.
+- **Organisation** (nur Administration): Links zu Stammdaten, Berichtsvorlagen, KI-Einstellungen und Benutzern sowie die **Funktionen für alle in diesem Mandanten**. Was hier ausgeschaltet ist (z.B. BIA bei einem Kunden ohne BCM), sieht niemand im Mandanten im Menü.
+
+Mit **Suchen** oben (oder Ctrl+K) springen Sie direkt zu einer Funktion oder Einstellung.
+
 ---
 
 ## Teil D: KI-Vorschläge einschalten (optional)

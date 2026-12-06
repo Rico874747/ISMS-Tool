@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Badge, Button, Group, Paper, SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
@@ -23,7 +24,7 @@ export function Assets() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Schutzobjekte</Title>
+        <PageTitle>Schutzobjekte</PageTitle>
         {canWrite && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Neues Schutzobjekt</Button>}
       </Group>
       <Group justify="space-between">

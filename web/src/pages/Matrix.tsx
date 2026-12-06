@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Group, Paper, ScrollArea, Select, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { useApi, post, run } from '../api';
@@ -38,7 +39,7 @@ export function Matrix() {
 
   return (
     <Stack>
-      <div><Title order={2}>Erfüllungsmatrix</Title>
+      <div><PageTitle>Erfüllungsmatrix</PageTitle>
         <Text size="sm" c="dimmed">Controls je Schutzobjekt mit Erfüllungsgrad. Klick auf ein Feld mit Punkt (Regel-Vorschlag) oder ein leeres Feld ordnet das Control zu, Klick auf ein farbiges Feld öffnet das Schutzobjekt.</Text></div>
       <Group>
         <Select w={260} label="Katalog" placeholder="alle Controls" clearable data={fws.map((f) => ({ value: f.id, label: `${f.name} (${f.version})` }))} value={fw || null} onChange={(v) => set('fw', v ?? '')} />

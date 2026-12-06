@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Badge, Card, Grid, Group, SimpleGrid, Stack, Table, Text, Title, Paper } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
@@ -31,7 +32,7 @@ export function Dashboard() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Übersicht</Title>
+        <PageTitle>Übersicht</PageTitle>
         <Group>
           <RiskViewSelect value={viewId ?? data.view?.id ?? null} onChange={setViewId} />
           <PrintButton type="risk_report" params={() => ({ view: data.view?.id, le })} />
